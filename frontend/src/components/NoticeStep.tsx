@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { extractNotice, updateNotice } from "../api";
+import { useLanguage } from "../i18n/translations";
 import type { Case, ExtractedNotice, Notice, NoticeType } from "../types";
 import {
   evaluateNoticeVerification,
@@ -10,6 +11,7 @@ import {
 import { cleanDisplayLabel } from "../utils/display";
 import { formatInr, paiseToRupeesText, parseRupeesToPaise } from "../utils/money";
 import { AiVerificationCallout } from "./AiVerificationBadge";
+import { DocumentIntakeDropzone } from "./DocumentIntakeDropzone";
 import {
   FieldCueBadge,
   FieldRequirementBadge,
@@ -64,6 +66,7 @@ function buildInitialMeta(): Record<FieldKey, FieldMeta> {
 }
 
 export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps) {
+  const { t } = useLanguage();
   const [rawText, setRawText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [extracting, setExtracting] = useState(false);
@@ -178,10 +181,11 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
         },
       });
       if (!res.status_flag) {
-        setExtractInfo("Done! We read your notice and filled the boxes below. Check and edit anything you want.");
+        setExtractInfo(t("notice.extractDone"));
       }
 
       const evalRes = evaluateNoticeVerification({
+        filename: input.file?.name,
         fileSize: input.file?.size,
         rawText: input.text,
         extracted: res,
@@ -206,11 +210,12 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
   }
 
   async function handleExtract() {
-    if (!selectedFile && !rawText.trim()) {
-      setExtractError("Paste your bank SMS/email above or upload a notice file first.");
+    if (!rawText.trim()) {
+      setExtractError(t("notice.errPasteFirst"));
       return;
     }
-    await runExtraction(selectedFile ? { file: selectedFile } : { text: rawText.trim() });
+    setSelectedFile(null);
+    await runExtraction({ text: rawText.trim() });
   }
 
   async function handleTryExampleSms() {
@@ -224,12 +229,12 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
 
     const disputedPaise = parseRupeesToPaise(disputedRupees);
     if (disputedPaise === null) {
-      setSaveError("Please enter the Payment Amount Questioned by Police in rupees (e.g. 450 or 2,500).");
+      setSaveError(t("notice.errDisputedRequired"));
       return;
     }
     const heldPaise = heldRupees.trim() ? parseRupeesToPaise(heldRupees) : null;
     if (heldRupees.trim() && heldPaise === null) {
-      setSaveError("Please enter a valid rupee amount for Total Money Locked by Bank, or leave it blank.");
+      setSaveError(t("notice.errHeldInvalid"));
       return;
     }
 
@@ -269,8 +274,13 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
         disputed_utr: disputedUtr.trim() || caseData.disputed_utr || null,
       });
       const evalRes = evaluateNoticeVerification({
-        fileSize: selectedFile?.size,
+        filename: selectedFile?.name || (aiResult?.hasFileAttachment ? "uploaded_notice.pdf" : undefined),
+        fileSize: selectedFile?.size ?? (aiResult?.hasFileAttachment ? 4096 : undefined),
         rawText: rawText || undefined,
+        hasBankFeedRecord: Boolean(
+          caseData.statement?.source_trust === "BANK_FEED_SIMULATED" ||
+            caseData.statement?.source_trust === "BANK_SIGNED_PDF_VALID"
+        ),
         extracted: proposal,
         values: {
           noticeType: noticePayload.type,
@@ -300,7 +310,7 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
     inputId: string,
     isRequired: boolean,
     isEmpty: boolean,
-    helperText: string | null,
+    _helperText: string | null,
     inputElement: React.ReactNode
   ) {
     const info = meta[key];
@@ -322,13 +332,9 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
 
         <div className="mt-2">{inputElement}</div>
 
-        {helperText && (
-          <p className="mt-1.5 text-sm text-slate-600">{helperText}</p>
-        )}
-
         {info.evidenceText && (
           <p className="mt-2 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs text-slate-700">
-            <span className="font-semibold text-[#0F2942]">Read from your notice:</span> &ldquo;
+            <span className="font-semibold text-[#0F2942]">{t("notice.readFromNotice")}</span> &ldquo;
             {info.evidenceText}&rdquo;
           </p>
         )}
@@ -340,7 +346,7 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
   const parsedHeldPreview = parseRupeesToPaise(heldRupees);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className="lg-card p-6">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
@@ -348,19 +354,35 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
           </span>
           <div>
             <h2 className="text-xl font-bold text-[#0F2942]">
-              Step 2: Details from Your Bank Message or Police Notice
+              {t("notice.title")}
             </h2>
-            <p className="mt-1 text-base text-slate-700">
-              Don&apos;t worry about typing everything by hand—paste your bank SMS or upload the
-              notice paper below, and we will fill the boxes for you.
-            </p>
           </div>
         </div>
 
         <div className="mt-4 space-y-4">
-          <HelpExampleDrawer buttonLabel="Need Help? Click for an Example Bank SMS">
+          <DocumentIntakeDropzone
+            title={t("notice.stepALabel")}
+            accept=".pdf,.png,.jpg,.jpeg,.csv,.txt"
+            selectedFile={selectedFile}
+            onFileSelected={(f) => {
+              setSelectedFile(f);
+              void runExtraction({ file: f });
+            }}
+            pasteText={rawText}
+            onPasteTextChange={setRawText}
+            onSubmitPasteText={() => void handleExtract()}
+            pastePlaceholder={t("notice.pastePlaceholder")}
+            submitPasteLabel={t("notice.autoFillBtn")}
+            busy={extracting}
+            busyLabel={t("notice.reading")}
+            exampleLabel={t("notice.tryExampleSms")}
+            onTryExample={() => void handleTryExampleSms()}
+            pasteTextareaId="notice-paste"
+          />
+
+          <HelpExampleDrawer buttonLabel={t("notice.exampleBtn")}>
             <p className="font-medium text-slate-900">
-              Here is what a typical bank freeze SMS or email looks like:
+              {t("notice.exampleIntro")}
             </p>
             <blockquote className="mt-2 rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-800">
               &ldquo;{EXAMPLE_NOTICE_SMS}&rdquo;
@@ -372,47 +394,10 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
               className="lg-btn-secondary mt-3 px-4 py-2 text-sm text-blue-700"
             >
               <SparklesIcon className="h-4 w-4" />
-              <span>Try Filling This Example SMS</span>
+              <span>{t("notice.tryExampleSms")}</span>
             </button>
           </HelpExampleDrawer>
-        </div>
 
-        <div className="mt-4 space-y-3 rounded-xl border-[1.5px] border-blue-200 bg-blue-50/50 p-4">
-          <label htmlFor="notice-paste" className="flex items-center gap-1.5 text-base font-bold text-[#0F2942]">
-            <SparklesIcon className="h-4 w-4 text-blue-600" />
-            <span>Step A: Upload Notice or Paste Bank SMS</span>
-          </label>
-          <textarea
-            id="notice-paste"
-            rows={3}
-            value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
-            placeholder="Paste bank SMS, email message, or police notice text here..."
-            className="lg-input text-base"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <input
-              type="file"
-              accept=".pdf,.png,.jpg,.jpeg,.txt"
-              onChange={(e) => {
-                const f = e.target.files?.[0] ?? null;
-                setSelectedFile(f);
-                if (f) {
-                  void runExtraction({ file: f });
-                }
-              }}
-              className="text-sm font-medium text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-[1.5px] file:border-blue-300 file:bg-white file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-50"
-            />
-            <button
-              type="button"
-              disabled={extracting}
-              onClick={handleExtract}
-              className="lg-btn-secondary border-blue-300 text-blue-700 hover:bg-blue-50"
-            >
-              <SparklesIcon className="h-4 w-4" />
-              <span>{extracting ? "Reading notice..." : "Read & Auto-Fill Boxes"}</span>
-            </button>
-          </div>
           {extractInfo && (
             <div
               role="status"
@@ -439,7 +424,7 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
         {caseData.notice?.complaints && caseData.notice.complaints.length > 1 && (
           <div className="lg-card p-4 text-[15px] text-slate-800">
             <p className="font-bold text-[#0F2942]">
-              Complaints listed in this notice ({caseData.notice.complaints.length} kept separate):
+              {t("notice.complaintsListed", { count: caseData.notice.complaints.length })}
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-5">
               {caseData.notice.complaints.map((c) => (
@@ -454,132 +439,132 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
         <div className="grid gap-4 md:grid-cols-2">
           {renderFieldWrapper(
             "notice_type",
-            "Type of Bank Hold",
+            t("notice.typeLabel"),
             "notice-field-type",
             true,
             false,
-            "Choose Debit Freeze if the whole account is blocked, or Lien Mark if only some money is locked.",
+            t("notice.typeHelp"),
             <select
               id="notice-field-type"
               value={noticeType}
               onChange={(e) => setNoticeType(e.target.value as NoticeType)}
               className="lg-input"
             >
-              <option value="DEBIT_FREEZE">Debit Freeze (Whole Account Blocked)</option>
-              <option value="LIEN">Lien Mark (Specific Amount Locked)</option>
-              <option value="UNKNOWN">Not Sure / Unspecified Hold</option>
+              <option value="DEBIT_FREEZE">{t("notice.typeDebit")}</option>
+              <option value="LIEN">{t("notice.typeLien")}</option>
+              <option value="UNKNOWN">{t("notice.typeUnknown")}</option>
             </select>
           )}
 
           {renderFieldWrapper(
             "disputed_amount",
-            `Payment Amount Questioned by Police (₹) ${parsedDisputedPreview !== null ? `— ${formatInr(parsedDisputedPreview)}` : ""}`,
+            `${t("notice.disputedLabel")} ${parsedDisputedPreview !== null ? `— ${formatInr(parsedDisputedPreview)}` : ""}`,
             "notice-field-disputed",
             true,
             !disputedRupees.trim(),
-            "Write just the rupees of the payment mentioned in the complaint (e.g. 450 or 2500).",
+            t("notice.disputedHelp"),
             <input
               id="notice-field-disputed"
               type="text"
               value={disputedRupees}
               onChange={(e) => setDisputedRupees(e.target.value)}
-              placeholder="e.g. 450"
+              placeholder={t("notice.disputedPlaceholder")}
               className="lg-input"
             />
           )}
 
           {renderFieldWrapper(
             "held_amount",
-            `Total Money Locked by Bank (₹) ${heldRupees.trim() && parsedHeldPreview !== null ? `— ${formatInr(parsedHeldPreview)}` : ""}`,
+            `${t("notice.heldLabel")} ${heldRupees.trim() && parsedHeldPreview !== null ? `— ${formatInr(parsedHeldPreview)}` : ""}`,
             "notice-field-held",
             false,
             !heldRupees.trim(),
-            "How much money in your account is frozen or locked right now? Leave blank if you do not know.",
+            t("notice.heldHelp"),
             <input
               id="notice-field-held"
               type="text"
               value={heldRupees}
               onChange={(e) => setHeldRupees(e.target.value)}
-              placeholder="e.g. 1,20,000 (optional)"
+              placeholder={t("notice.heldPlaceholder")}
               className="lg-input"
             />
           )}
 
           {renderFieldWrapper(
             "disputed_utr",
-            "Payment Reference Number (UTR / UPI ID)",
+            t("notice.utrLabel"),
             "notice-field-utr",
             false,
             !disputedUtr.trim(),
-            "12-digit number found in your UPI receipt (PhonePe / GPay / Paytm) or bank SMS.",
+            t("notice.utrHelp"),
             <input
               id="notice-field-utr"
               type="text"
               value={disputedUtr}
               onChange={(e) => setDisputedUtr(e.target.value)}
-              placeholder="e.g. 431902847512"
+              placeholder={t("notice.utrPlaceholder")}
               className="lg-input"
             />
           )}
 
           {renderFieldWrapper(
             "bank",
-            "Bank Name",
+            t("notice.bankLabel"),
             "notice-field-bank",
             false,
             !bank.trim(),
-            "Name of your bank branch or institution.",
+            t("notice.bankHelp"),
             <input
               id="notice-field-bank"
               type="text"
               value={bank}
               onChange={(e) => setBank(e.target.value)}
-              placeholder="e.g. HDFC Bank"
+              placeholder={t("notice.bankPlaceholder")}
               className="lg-input"
             />
           )}
 
           {renderFieldWrapper(
             "reference_no",
-            "Police Complaint / Case Number",
+            t("notice.refLabel"),
             "notice-field-ref",
             false,
             !referenceNo.trim(),
-            "Usually starts with NCCRP or NCRP if printed in the bank SMS.",
+            t("notice.refHelp"),
             <input
               id="notice-field-ref"
               type="text"
               value={referenceNo}
               onChange={(e) => setReferenceNo(e.target.value)}
-              placeholder="e.g. NCCRP-2026-849201"
+              placeholder={t("notice.refPlaceholder")}
               className="lg-input"
             />
           )}
 
           {renderFieldWrapper(
             "authority",
-            "Police Station or Cyber Cell Name",
+            t("notice.authorityLabel"),
             "notice-field-authority",
             false,
             !authority.trim(),
-            "Which police station or cyber cell sent the order (if shown in your message).",
+            t("notice.authorityHelp"),
             <input
               id="notice-field-authority"
               type="text"
               value={authority}
               onChange={(e) => setAuthority(e.target.value)}
-              placeholder="e.g. Bengaluru Cyber Crime Police Station"
+              placeholder={t("notice.authorityPlaceholder")}
               className="lg-input"
             />
           )}
 
           {renderFieldWrapper(
             "placed_on",
-            "Date Account Was Frozen",
+            t("notice.dateLabel"),
             "notice-field-date",
             false,
             !placedOn.trim(),
-            "Leave blank if the exact date is not mentioned.",
+            t("notice.dateHelp"),
             <input
               id="notice-field-date"
               type="date"
@@ -605,7 +590,7 @@ export function NoticeStep({ caseData, onCaseUpdated, onNext }: NoticeStepProps)
             disabled={saving}
             className="lg-btn-primary px-7 py-3.5 text-base"
           >
-            {saving ? "Saving notice..." : "Save & Go to Next Step →"}
+            {saving ? t("notice.saving") : t("notice.saveNext")}
           </button>
         </div>
       </form>

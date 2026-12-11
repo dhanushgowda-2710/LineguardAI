@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { createCase, getDemoScenarios, loadDemoScenario, setActiveCaseId } from "../api";
+import {
+  createCase,
+  extractNotice,
+  getDemoScenarios,
+  loadDemoScenario,
+  setActiveCaseId,
+  updateNotice,
+} from "../api";
+import { AiVerificationCallout } from "../components/AiVerificationBadge";
+import { DocumentIntakeDropzone } from "../components/DocumentIntakeDropzone";
 import {
   FieldRequirementBadge,
   HelpExampleDrawer,
@@ -17,11 +26,43 @@ import {
 import { StatusChip } from "../components/StatusChip";
 import { StepProgressBar } from "../components/StepProgressBar";
 import { MAJOR_INDIAN_BANKS } from "../constants/banks";
-import type { ScenarioSummary } from "../types";
+import { useLanguage } from "../i18n/translations";
+import type { ExtractedNotice, Notice, NoticeType, ScenarioSummary } from "../types";
+import {
+  evaluateNoticeVerification,
+  saveNoticeVerification,
+  type DocVerificationResult,
+} from "../utils/aiDocVerifier";
 import { cleanDisplayLabel } from "../utils/display";
+
+const EXAMPLE_INTAKE_SMS =
+  "Dear Customer, a Debit Freeze of Rs. 50,000 has been placed on your HDFC Bank account " +
+  "following Complaint No: NCCRP-2026-77441 dated 2026-03-15 from Bengaluru Cyber Crime Police Station. " +
+  "Disputed transaction UTR: 604512349876 for Disputed Amount Rs. 2,500.";
+
+function matchIndianBank(detected: string | null | undefined): string | null {
+  if (!detected) return null;
+  const lower = detected.toLowerCase();
+  const exact = MAJOR_INDIAN_BANKS.find(
+    (b) => b.toLowerCase() === lower || lower.includes(b.toLowerCase())
+  );
+  if (exact) return exact;
+  if (lower.includes("sbi") || lower.includes("state bank")) return "State Bank of India (SBI)";
+  if (lower.includes("hdfc")) return "HDFC Bank";
+  if (lower.includes("icici")) return "ICICI Bank";
+  if (lower.includes("axis")) return "Axis Bank";
+  if (lower.includes("pnb") || lower.includes("punjab national")) return "Punjab National Bank (PNB)";
+  if (lower.includes("baroda")) return "Bank of Baroda";
+  if (lower.includes("canara")) return "Canara Bank";
+  if (lower.includes("union bank")) return "Union Bank of India";
+  if (lower.includes("kotak")) return "Kotak Mahindra Bank";
+  if (lower.includes("yes bank")) return "Yes Bank";
+  return null;
+}
 
 export function Home() {
   const navigate = useNavigate();
+  const { t } = useLanguage();
   const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loadingScenarios, setLoadingScenarios] = useState(false);
@@ -34,6 +75,15 @@ export function Home() {
   const [assignedBank, setAssignedBank] = useState<string>(MAJOR_INDIAN_BANKS[0]);
   const [creatingCase, setCreatingCase] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  const [quickFile, setQuickFile] = useState<File | null>(null);
+  const [quickPasteText, setQuickPasteText] = useState("");
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickInfo, setQuickInfo] = useState<string | null>(null);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickAiResult, setQuickAiResult] = useState<DocVerificationResult | null>(null);
+  const [stagedProposal, setStagedProposal] = useState<ExtractedNotice | null>(null);
+  const [stagedNotice, setStagedNotice] = useState<Notice | null>(null);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -90,10 +140,87 @@ export function Home() {
     setCreateError(null);
   }
 
+  async function runQuickIntake(input: { file?: File; text?: string }) {
+    setQuickBusy(true);
+    setQuickError(null);
+    setQuickInfo(null);
+    if (input.file) setQuickFile(input.file);
+    try {
+      const res = await extractNotice(input);
+      setStagedProposal(res);
+      if (res.status_flag) {
+        setQuickError(res.status_flag);
+      }
+
+      const matchedBank = matchIndianBank(res.bank.value);
+      if (matchedBank) setAssignedBank(matchedBank);
+      if (res.disputed_utr.value) setDisputedUtr(res.disputed_utr.value);
+      if (!title.trim()) {
+        const refLabel = res.reference_no.value || matchedBank || cleanDisplayLabel(res.bank.value);
+        if (refLabel) {
+          setTitle(`${refLabel} — Account Hold`);
+        }
+      }
+
+      const noticeType: NoticeType =
+        res.notice_type.value === "LIEN" ||
+        res.notice_type.value === "DEBIT_FREEZE" ||
+        res.notice_type.value === "UNKNOWN"
+          ? res.notice_type.value
+          : "DEBIT_FREEZE";
+
+      if (res.disputed_amount_paise.value !== null) {
+        setStagedNotice({
+          type: noticeType,
+          authority: cleanDisplayLabel(res.authority.value) || "",
+          reference_no: res.reference_no.value || "",
+          disputed_amount: res.disputed_amount_paise.value,
+          held_amount: res.held_amount_paise.value,
+          placed_on: res.placed_on.value ?? null,
+          bank: matchedBank || cleanDisplayLabel(res.bank.value) || assignedBank,
+          complaints: res.disputed_utr.value
+            ? [
+                {
+                  complaint_ref: res.reference_no.value || "COMP-1",
+                  disputed_amount: res.disputed_amount_paise.value,
+                  utr: res.disputed_utr.value,
+                },
+              ]
+            : [],
+        });
+      }
+
+      const evalRes = evaluateNoticeVerification({
+        filename: input.file?.name,
+        fileSize: input.file?.size,
+        rawText: input.text,
+        extracted: res,
+        values: {
+          noticeType,
+          authority: res.authority.value ?? "",
+          referenceNo: res.reference_no.value ?? "",
+          bank: matchedBank || res.bank.value || assignedBank,
+          placedOn: res.placed_on.value ?? "",
+          disputedUtr: res.disputed_utr.value ?? "",
+          disputedAmountPaise: res.disputed_amount_paise.value,
+          heldAmountPaise: res.held_amount_paise.value,
+        },
+      });
+      setQuickAiResult(evalRes);
+      if (!res.status_flag) {
+        setQuickInfo(t("intake.homeExtractDone"));
+      }
+    } catch (err) {
+      setQuickError(err instanceof Error ? err.message : "Could not extract notice details.");
+    } finally {
+      setQuickBusy(false);
+    }
+  }
+
   async function handleCreateCase(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) {
-      setCreateError("Please type a simple Case Title (for example: Your Shop Name) before continuing.");
+      setCreateError(t("home.errMissingTitle"));
       return;
     }
     setCreatingCase(true);
@@ -105,6 +232,19 @@ export function Home() {
         disputed_utr: disputedUtr.trim() || null,
         assigned_bank: assignedBank,
       });
+      if (stagedNotice) {
+        await updateNotice(created.id, {
+          notice: { ...stagedNotice, bank: assignedBank },
+          proposed_notice: stagedProposal
+            ? (stagedProposal as unknown as Record<string, unknown>)
+            : null,
+          extraction_mode: stagedProposal?.ai_mode ?? null,
+          disputed_utr: disputedUtr.trim() || stagedNotice.complaints?.[0]?.utr || null,
+        });
+      }
+      if (quickAiResult) {
+        saveNoticeVerification(created.id, quickAiResult);
+      }
       setActiveCaseId(created.id);
       navigate(`/case/${created.id}`);
     } catch (err) {
@@ -115,27 +255,27 @@ export function Home() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <StepProgressBar currentStep={1} maxReachableStep={1} />
 
       <section
         aria-label="What happens next overview"
         className="lg-card overflow-hidden"
       >
-        <div className="lg-section-head px-6 py-3.5">
+        <div className="lg-section-head px-6 py-3">
           <h2 className="text-sm font-bold uppercase tracking-wider text-[#0F2942]">
-            What happens next? (3 Easy Steps)
+            {t("home.whatNextTitle")}
           </h2>
         </div>
-        <div className="grid gap-4 p-5 sm:grid-cols-3">
+        <div className="grid gap-4 p-4 sm:grid-cols-3">
           <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-[#F4F6F9]/70 p-3.5">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white">
               <DocumentTextIcon className="h-5 w-5" />
             </span>
             <div>
-              <div className="text-[15px] font-bold text-[#0F2942]">1. Add your notice</div>
+              <div className="text-[15px] font-bold text-[#0F2942]">{t("home.step1.title")}</div>
               <p className="mt-0.5 text-sm text-slate-700">
-                Paste the bank SMS or upload the freeze notice letter.
+                {t("home.step1.desc")}
               </p>
             </div>
           </div>
@@ -145,9 +285,9 @@ export function Home() {
               <UploadCloudIcon className="h-5 w-5" />
             </span>
             <div>
-              <div className="text-[15px] font-bold text-[#0F2942]">2. Explain your side</div>
+              <div className="text-[15px] font-bold text-[#0F2942]">{t("home.step2.title")}</div>
               <p className="mt-0.5 text-sm text-slate-700">
-                Add your passbook CSV or shop bills if you have them.
+                {t("home.step2.desc")}
               </p>
             </div>
           </div>
@@ -157,16 +297,16 @@ export function Home() {
               <SendIcon className="h-4 w-4" />
             </span>
             <div>
-              <div className="text-[15px] font-bold text-[#0F2942]">3. Submit to bank</div>
+              <div className="text-[15px] font-bold text-[#0F2942]">{t("home.step3.title")}</div>
               <p className="mt-0.5 text-sm text-slate-700">
-                Send your folder for review and download polite request letters.
+                {t("home.step3.desc")}
               </p>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-stretch">
         <section className="lg-card relative p-6 lg:col-span-8">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-5">
             <div className="flex items-start gap-3">
@@ -175,10 +315,10 @@ export function Home() {
               </span>
               <div>
                 <h1 className="text-2xl font-bold tracking-tight text-[#0F2942]">
-                  Create Your Case Folder
+                  {t("home.title")}
                 </h1>
                 <p className="mt-1 text-base text-slate-700">
-                  Start by giving this folder a name and choosing your bank.
+                  {t("home.subtitle")}
                 </p>
               </div>
             </div>
@@ -191,7 +331,7 @@ export function Home() {
                 onClick={() => setDrawerOpen((prev) => !prev)}
                 className="lg-btn-secondary px-3.5 py-2 text-sm"
               >
-                <span>Load Case Preset</span>
+                <span>{t("home.loadPreset")}</span>
                 <svg
                   className={`h-4 w-4 text-slate-600 transition-transform ${
                     drawerOpen ? "rotate-180" : ""
@@ -216,14 +356,14 @@ export function Home() {
                 >
                   <div className="mb-2 flex items-center justify-between border-b border-slate-200 pb-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      Case Presets
+                      {t("home.presetsTitle")}
                     </span>
                     <StatusChip status="SAMPLE" />
                   </div>
 
                   {loadingScenarios && (
                     <p className="py-4 text-center text-sm text-slate-600">
-                      Loading presets...
+                      {t("home.loadingPresets")}
                     </p>
                   )}
 
@@ -254,7 +394,7 @@ export function Home() {
                                 </span>
                                 {isBusy && (
                                   <span className="text-xs font-semibold text-blue-600">
-                                    Loading...
+                                    {t("home.loading")}
                                   </span>
                                 )}
                               </div>
@@ -272,23 +412,59 @@ export function Home() {
             </div>
           </div>
 
-          <div className="mt-5 space-y-4">
+          <div className="mt-4 space-y-4">
             <RequiredFieldsBanner />
 
-            <HelpExampleDrawer buttonLabel="Need Help? Click for a Shopkeeper Example">
+            <DocumentIntakeDropzone
+              title={t("intake.quickTitle")}
+              accept=".pdf,.png,.jpg,.jpeg,.csv,.txt"
+              selectedFile={quickFile}
+              onFileSelected={(file) => void runQuickIntake({ file })}
+              pasteText={quickPasteText}
+              onPasteTextChange={setQuickPasteText}
+              onSubmitPasteText={() => void runQuickIntake({ text: quickPasteText.trim() })}
+              pastePlaceholder={t("notice.pastePlaceholder")}
+              busy={quickBusy}
+              busyLabel={t("notice.reading")}
+              exampleLabel={t("notice.tryExampleSms")}
+              onTryExample={() => {
+                setQuickPasteText(EXAMPLE_INTAKE_SMS);
+                void runQuickIntake({ text: EXAMPLE_INTAKE_SMS });
+              }}
+              pasteTextareaId="home-notice-paste"
+            />
+
+            {quickInfo && (
+              <div
+                role="status"
+                className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 text-sm font-semibold text-emerald-800"
+              >
+                {quickInfo}
+              </div>
+            )}
+            {quickError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm font-medium text-amber-900"
+              >
+                {quickError}
+              </div>
+            )}
+            {quickAiResult && <AiVerificationCallout result={quickAiResult} />}
+
+            <HelpExampleDrawer buttonLabel={t("home.exampleBtn")}>
               <p className="font-medium text-slate-900">
-                Example: A kirana shop owner received an SMS that their HDFC Bank account is on hold
-                because of a ₹450 UPI payment. Here is how they fill Step 1:
+                {t("home.exampleIntro")}
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-700">
                 <li>
-                  <strong>Case Title:</strong> Sharma Kirana Store — Account Freeze Help
+                  <strong>{t("home.exampleTitle")}</strong> Sharma Kirana Store — Account Freeze Help
                 </li>
                 <li>
-                  <strong>Bank:</strong> HDFC Bank
+                  <strong>{t("home.exampleBank")}</strong> HDFC Bank
                 </li>
                 <li>
-                  <strong>Payment Reference (optional):</strong> 431902847512 (found in PhonePe / GPay)
+                  <strong>{t("home.exampleRef")}</strong> {t("home.exampleRefValue")}
                 </li>
               </ul>
               <button
@@ -296,16 +472,16 @@ export function Home() {
                 onClick={handleFillShopkeeperExample}
                 className="lg-btn-secondary mt-3 px-3.5 py-2 text-sm text-blue-700"
               >
-                Fill This Example Into Form
+                {t("home.fillExampleBtn")}
               </button>
             </HelpExampleDrawer>
           </div>
 
-          <form onSubmit={handleCreateCase} className="mt-5 space-y-5">
+          <form onSubmit={handleCreateCase} className="mt-4 space-y-4">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="case-title" className="text-[15px] font-semibold text-slate-900 sm:text-base">
-                  Your Shop or Case Name
+                  {t("home.caseTitleLabel")}
                 </label>
                 <FieldRequirementBadge required />
               </div>
@@ -314,19 +490,16 @@ export function Home() {
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Sharma Kirana Store — Account Hold"
+                placeholder={t("home.caseTitlePlaceholder")}
                 className="lg-input mt-2"
               />
-              <p className="mt-1.5 text-sm text-slate-600">
-                Type any easy name (such as your shop name) so you can find this folder again.
-              </p>
             </div>
 
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="assigned-bank" className="flex items-center gap-1.5 text-[15px] font-semibold text-slate-900 sm:text-base">
                   <BuildingBankIcon className="h-4 w-4 text-blue-700" />
-                  <span>Bank Where Account Is Held</span>
+                  <span>{t("home.bankLabel")}</span>
                 </label>
                 <FieldRequirementBadge required />
               </div>
@@ -342,16 +515,13 @@ export function Home() {
                   </option>
                 ))}
               </select>
-              <p className="mt-1.5 text-sm text-slate-600">
-                Pick the bank that placed the freeze or hold on your account.
-              </p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="account-no" className="text-[15px] font-semibold text-slate-900 sm:text-base">
-                    Bank Account Number
+                    {t("home.accountLabel")}
                   </label>
                   <FieldRequirementBadge />
                 </div>
@@ -360,18 +530,15 @@ export function Home() {
                   type="text"
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value)}
-                  placeholder="Last 4 digits or full account no."
+                  placeholder={t("home.accountPlaceholder")}
                   className="lg-input mt-2"
                 />
-                <p className="mt-1.5 text-sm text-slate-600">
-                  For your safety, we hide all numbers except the last 4 digits.
-                </p>
               </div>
 
               <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="disputed-utr" className="text-[15px] font-semibold text-slate-900 sm:text-base">
-                    Payment Reference Number (UTR / UPI ID)
+                    {t("home.utrLabel")}
                   </label>
                   <FieldRequirementBadge />
                 </div>
@@ -380,12 +547,9 @@ export function Home() {
                   type="text"
                   value={disputedUtr}
                   onChange={(e) => setDisputedUtr(e.target.value)}
-                  placeholder="e.g. 431902847512"
+                  placeholder={t("home.utrPlaceholder")}
                   className="lg-input mt-2"
                 />
-                <p className="mt-1.5 text-sm text-slate-600">
-                  12-digit number found in your UPI app or bank SMS. You can skip this for now.
-                </p>
               </div>
             </div>
 
@@ -404,7 +568,7 @@ export function Home() {
                 disabled={creatingCase}
                 className="lg-btn-primary px-6 py-3.5 text-base"
               >
-                {creatingCase ? "Creating folder..." : "Create Folder & Go to Next Step →"}
+                {creatingCase ? t("home.submitCreating") : t("home.submitBtn")}
               </button>
             </div>
           </form>
@@ -414,24 +578,20 @@ export function Home() {
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-[#0F2942]">
               <ShieldCheckIcon className="h-5 w-5 text-blue-600" />
-              <h2 className="text-lg font-bold">Simple Guide</h2>
+              <h2 className="text-lg font-bold">{t("home.guideTitle")}</h2>
             </div>
             <p className="text-[15px] leading-relaxed text-slate-700">
-              Don&apos;t worry if you don&apos;t have every paper right now. We walk you through one
-              question at a time:
+              {t("home.guideIntro")}
             </p>
             <ul className="space-y-3 text-[15px] text-slate-800">
               <li className="rounded-xl border border-blue-100 bg-white p-3">
-                <strong className="text-[#0F2942]">Only 2 required boxes here:</strong> Your Case
-                Name and Bank Name. Everything else can wait.
+                <strong className="text-[#0F2942]">{t("home.guide1Title")}</strong> {t("home.guide1Body")}
               </li>
               <li className="rounded-xl border border-blue-100 bg-white p-3">
-                <strong className="text-[#0F2942]">Automatic reading next:</strong> On the next
-                screen, paste your bank SMS or upload the notice letter to fill boxes automatically.
+                <strong className="text-[#0F2942]">{t("home.guide2Title")}</strong> {t("home.guide2Body")}
               </li>
               <li className="rounded-xl border border-blue-100 bg-white p-3">
-                <strong className="text-[#0F2942]">Polite bank letters included:</strong> At the end,
-                you get ready-to-print request letters to hand to your bank branch.
+                <strong className="text-[#0F2942]">{t("home.guide3Title")}</strong> {t("home.guide3Body")}
               </li>
             </ul>
           </div>
@@ -439,8 +599,7 @@ export function Home() {
           <div className="mt-6 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-700">
             <LockClosedIcon className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
             <div>
-              <strong className="text-[#0F2942]">Your privacy is safe:</strong> Full bank account
-              numbers are masked automatically to the last 4 digits.
+              <strong className="text-[#0F2942]">{t("home.privacyTitle")}</strong> {t("home.privacyBody")}
             </div>
           </div>
         </aside>

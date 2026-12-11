@@ -1,11 +1,17 @@
-const WIZARD_STEPS = [
-  { step: 1, label: "Create Folder", milestone: "Step 1 of 6 — Let's set up your case folder" },
-  { step: 2, label: "Bank Notice", milestone: "Step 2 of 6 — Add details from your bank SMS or notice" },
-  { step: 3, label: "Passbook CSV", milestone: "Step 3 of 6 — Add your bank passbook file (optional)" },
-  { step: 4, label: "Shop Bills", milestone: "Step 4 of 6 — Add any customer bills or receipts (optional)" },
-  { step: 5, label: "Send to Bank", milestone: "Step 5 of 6 — Check status & send folder to your bank" },
-  { step: 6, label: "Get Letters", milestone: "Step 6 of 6 — Download your report & request letters" },
-] as const;
+import { useLanguage, type TranslationKey } from "../i18n/translations";
+
+const WIZARD_STEPS: ReadonlyArray<{
+  step: number;
+  labelKey: TranslationKey;
+  milestoneKey: TranslationKey;
+}> = [
+  { step: 1, labelKey: "step.1.label", milestoneKey: "step.1.milestone" },
+  { step: 2, labelKey: "step.2.label", milestoneKey: "step.2.milestone" },
+  { step: 3, labelKey: "step.3.label", milestoneKey: "step.3.milestone" },
+  { step: 4, labelKey: "step.4.label", milestoneKey: "step.4.milestone" },
+  { step: 5, labelKey: "step.5.label", milestoneKey: "step.5.milestone" },
+  { step: 6, labelKey: "step.6.label", milestoneKey: "step.6.milestone" },
+];
 
 interface StepProgressBarProps {
   currentStep: number;
@@ -18,25 +24,29 @@ export function StepProgressBar({
   onSelectStep,
   maxReachableStep = currentStep,
 }: StepProgressBarProps) {
+  const { t } = useLanguage();
   const pct = Math.max(8, Math.round((currentStep / WIZARD_STEPS.length) * 100));
   const currentMeta = WIZARD_STEPS.find((s) => s.step === currentStep) ?? WIZARD_STEPS[0];
+  const remaining = WIZARD_STEPS.length - currentStep;
 
   return (
     <nav
       aria-label="Case workflow steps"
-      className="lg-card mb-6 p-5"
+      className="lg-card p-5"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-0.5 text-xs font-bold text-blue-700">
-            Step {currentStep} of {WIZARD_STEPS.length}
+            {t("step.stepOf", { current: currentStep, total: WIZARD_STEPS.length })}
           </span>
-          <span className="text-base font-bold text-[#0F2942]">{currentMeta.milestone}</span>
+          <span className="text-base font-bold text-[#0F2942]">{t(currentMeta.milestoneKey)}</span>
         </div>
         <span className="text-xs font-semibold text-slate-600">
-          {currentStep === WIZARD_STEPS.length
-            ? "All steps complete"
-            : `${WIZARD_STEPS.length - currentStep} step${WIZARD_STEPS.length - currentStep === 1 ? "" : "s"} left`}
+          {remaining === 0
+            ? t("step.allDone")
+            : remaining === 1
+              ? t("step.oneLeft")
+              : t("step.manyLeft", { count: remaining })}
         </span>
       </div>
 
@@ -48,7 +58,7 @@ export function StepProgressBar({
       </div>
 
       <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
-        {WIZARD_STEPS.map(({ step, label }) => {
+        {WIZARD_STEPS.map(({ step, labelKey }) => {
           const isCurrent = step === currentStep;
           const isDone = step < currentStep;
           const canClick =
@@ -88,7 +98,7 @@ export function StepProgressBar({
                     step
                   )}
                 </span>
-                <span className="truncate">{label}</span>
+                <span className="truncate">{t(labelKey)}</span>
               </button>
             </li>
           );

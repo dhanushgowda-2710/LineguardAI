@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { downloadPdf, getAnalysis, getAudit, getCase, getWorkflowActions } from "../api";
 import { StepProgressBar } from "../components/StepProgressBar";
+import { useLanguage, type TranslationKey } from "../i18n/translations";
 import type { AnalysisResult, AuditEvent, Case, UserRole, WorkflowActionItem } from "../types";
 import { cleanDisplayLabel, formatWorkflowStatus } from "../utils/display";
 import { formatInr } from "../utils/money";
@@ -9,6 +10,7 @@ import { formatInr } from "../utils/money";
 export function Report({ userRole }: { userRole?: UserRole }) {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   const isMerchant = userRole === "MERCHANT";
   const [caseData, setCaseData] = useState<Case | null>(null);
@@ -73,19 +75,18 @@ export function Report({ userRole }: { userRole?: UserRole }) {
 
   if (!id) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <StepProgressBar currentStep={6} maxReachableStep={1} />
         <section className="lg-card p-6">
-          <h1 className="text-xl font-bold text-[#0F2942]">Case Review Package &amp; Letters</h1>
+          <h1 className="text-xl font-bold text-[#0F2942]">{t("report.emptyTitle")}</h1>
           <p className="mt-2 text-base text-slate-700">
-            Create or select a case folder first to download your organized report and draft request
-            letters.
+            {t("report.emptyDesc")}
           </p>
           <Link
             to="/"
             className="lg-btn-primary mt-4 px-5 py-2.5 text-base"
           >
-            Go to Create Folder
+            {t("report.goToIntake")}
           </Link>
         </section>
       </div>
@@ -120,7 +121,7 @@ export function Report({ userRole }: { userRole?: UserRole }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {isMerchant && (
         <StepProgressBar
           currentStep={6}
@@ -136,7 +137,7 @@ export function Report({ userRole }: { userRole?: UserRole }) {
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
           <div>
             <div className="text-xs font-bold uppercase tracking-wider text-blue-700">
-              Step 6 · Ready-to-Download Package &amp; Letters
+              {t("report.eyebrow")}
             </div>
             <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-[#0F2942]">
               {cleanDisplayLabel(caseData.title)}
@@ -152,26 +153,27 @@ export function Report({ userRole }: { userRole?: UserRole }) {
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Case Workflow Status
+                {t("report.workflowStatus")}
               </div>
               <div className="mt-1.5 text-base font-semibold text-slate-900">
-                {formatWorkflowStatus(caseData.status)}
+                {t(`status.${caseData.status}` as TranslationKey) ||
+                  formatWorkflowStatus(caseData.status)}
               </div>
               <div className="mt-1 text-xs text-slate-600">
-                Assigned Bank: {caseData.assigned_bank || "Pending assignment"}
+                {t("report.assignedBank")} {caseData.assigned_bank || t("report.pendingAssign")}
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Official Updates Shared
+                {t("report.officialUpdatesShared")}
               </div>
               <div className="mt-1.5 text-base font-semibold text-slate-900">
-                {workflowActions.length} update(s) recorded
+                {t("report.updatesRecorded", { count: workflowActions.length })}
               </div>
               <div className="mt-1 text-xs text-slate-600">
                 {workflowActions.length > 0
                   ? workflowActions[workflowActions.length - 1].message
-                  : "Review status and official notices appear here."}
+                  : t("report.updatesAppear")}
               </div>
             </div>
           </div>
@@ -216,12 +218,9 @@ export function Report({ userRole }: { userRole?: UserRole }) {
         )}
 
         <div className="mt-6 space-y-3">
-          <h2 className="text-lg font-bold text-slate-900">Exportable Documents (PDF)</h2>
+          <h2 className="text-lg font-bold text-slate-900">{t("report.exportHeading")}</h2>
           <p className="text-sm text-slate-600">
-            Each download generates a SHA-256 sealed PDF and records a{" "}
-            <span className="font-mono text-xs">REPORT_GENERATED</span> event in the case audit
-            chain. Both letters are marked <span className="font-semibold">DRAFT</span> and use
-            request wording only.
+            {t("report.exportDesc")}
           </p>
 
           {downloadError && (
@@ -247,10 +246,10 @@ export function Report({ userRole }: { userRole?: UserRole }) {
               className="cursor-pointer rounded-xl border border-blue-600 bg-blue-600 px-4 py-3.5 text-left text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <div>
-                {downloadingKey === "report" ? "Generating PDF..." : "Download Review Report PDF"}
+                {downloadingKey === "report" ? t("report.generatingPdf") : t("report.dlReport")}
               </div>
               <div className="mt-1 text-xs font-normal text-blue-100">
-                12-section evidence summary &amp; integrity hashes
+                {t("report.dlReportSub")}
               </div>
             </button>
 
@@ -268,11 +267,11 @@ export function Report({ userRole }: { userRole?: UserRole }) {
             >
               <div>
                 {downloadingKey === "hold_details"
-                  ? "Generating PDF..."
-                  : "Draft Letter A: Request Hold Details"}
+                  ? t("report.generatingPdf")
+                  : t("report.dlLetterA")}
               </div>
               <div className="mt-1 text-xs font-normal text-slate-500">
-                DRAFT — To Bank Nodal Officer
+                {t("report.dlLetterASub")}
               </div>
             </button>
 
@@ -290,11 +289,11 @@ export function Report({ userRole }: { userRole?: UserRole }) {
             >
               <div>
                 {downloadingKey === "hold_review"
-                  ? "Generating PDF..."
-                  : "Draft Letter B: Request Hold Review"}
+                  ? t("report.generatingPdf")
+                  : t("report.dlLetterB")}
               </div>
               <div className="mt-1 text-xs font-normal text-slate-500">
-                DRAFT — Includes verified, conflicting &amp; unverified facts
+                {t("report.dlLetterBSub")}
               </div>
             </button>
           </div>
@@ -312,10 +311,10 @@ export function Report({ userRole }: { userRole?: UserRole }) {
           className="lg-btn-secondary px-5 py-2.5 text-sm"
         >
           {userRole === "BANK_REVIEWER"
-            ? "Back to Bank Review"
+            ? t("report.backBankReview")
             : userRole === "INVESTIGATING_OFFICER"
-              ? "Back to Officer Case View"
-              : "Back to Case Status"}
+              ? t("report.backOfficer")
+              : t("report.backCaseStatus")}
         </button>
         <Link
           to={
@@ -328,10 +327,10 @@ export function Report({ userRole }: { userRole?: UserRole }) {
           className="lg-btn-primary px-5 py-2.5 text-sm"
         >
           {userRole === "BANK_REVIEWER"
-            ? "Bank Review Queue"
+            ? t("nav.bankQueue")
             : userRole === "INVESTIGATING_OFFICER"
-              ? "Forwarded Cases"
-              : "Return to Present Case"}
+              ? t("nav.forwardedCases")
+              : t("report.returnPresent")}
         </Link>
       </div>
     </div>

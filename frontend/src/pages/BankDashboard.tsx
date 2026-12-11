@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getActiveCaseId, listCases, setActiveCaseId } from "../api";
-import { AiVerificationBadge } from "../components/AiVerificationBadge";
+import { AiVerificationBadge, ManualVerificationStatusBadge } from "../components/AiVerificationBadge";
 import type { CaseSummaryItem, UserAccount } from "../types";
 import { MAJOR_INDIAN_BANKS } from "../constants/banks";
 import { BuildingBankIcon } from "../components/Icons";
+import { useLanguage, type TranslationKey } from "../i18n/translations";
 import {
   getAllSupportTickets,
-  getCaseAiVerification,
   getOpenSupportTicketForCase,
-  type DocVerificationStage,
+  inferQueueRowAiResult,
 } from "../utils/aiDocVerifier";
 import {
   cleanDisplayLabel,
@@ -26,6 +26,7 @@ interface BankDashboardProps {
 type QueueFilter = "ALL" | "NEW" | "PENDING" | "FORWARDED" | "COMPLETED";
 
 export function BankDashboard({ user }: BankDashboardProps) {
+  const { t } = useLanguage();
   const [cases, setCases] = useState<CaseSummaryItem[]>([]);
   const [filter, setFilter] = useState<QueueFilter>("ALL");
   const [bankFilter, setBankFilter] = useState<string>("ALL");
@@ -43,27 +44,6 @@ export function BankDashboard({ user }: BankDashboardProps) {
       window.removeEventListener("storage", syncMeta);
     };
   }, []);
-
-  function inferRowAiStage(c: CaseSummaryItem): DocVerificationStage {
-    const stored = getCaseAiVerification(c.id);
-    const results = [
-      ...(stored.notice ? [stored.notice] : []),
-      ...(stored.statement ? [stored.statement] : []),
-      ...Object.values(stored.docs ?? {}),
-    ];
-    if (results.length > 0) {
-      if (results.some((r) => r.stage === "NOT_VERIFIED")) return "NOT_VERIFIED";
-      if (results.some((r) => r.stage === "PARTIAL")) return "PARTIAL";
-      return "AI_VERIFIED";
-    }
-    if (c.notice_type && c.disputed_amount && c.disputed_utr && c.assigned_bank) {
-      return "AI_VERIFIED";
-    }
-    if (c.notice_type && c.disputed_amount) {
-      return "PARTIAL";
-    }
-    return "NOT_VERIFIED";
-  }
 
   const openTicketsCount = getAllSupportTickets().filter((t) => t.status === "OPEN").length;
 
@@ -120,7 +100,7 @@ export function BankDashboard({ user }: BankDashboardProps) {
   const activeMatch = activeCaseId ? cases.find((c) => c.id === activeCaseId) : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-700">
@@ -128,14 +108,13 @@ export function BankDashboard({ user }: BankDashboardProps) {
           </span>
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-indigo-700">
-              Bank Reviewer Portal · {cleanDisplayLabel(user.bank_name)}
+              {t("bank.portalEyebrow")} · {cleanDisplayLabel(user.bank_name)}
             </div>
             <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-[#0F2942]">
-              Submitted Evidence Review Queue
+              {t("bank.queueTitle")}
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Examine customer uploads against bank-side statement records, compare UTRs and hold sizes,
-              request clarifications, or escalate reviewed dossiers to the Investigating Officer.
+              {t("bank.queueSub")}
             </p>
           </div>
         </div>
@@ -145,14 +124,16 @@ export function BankDashboard({ user }: BankDashboardProps) {
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-[#0F2942] to-[#1E40AF] px-6 py-4 text-white shadow-sm">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-blue-200">
-              Present Active Case Ready for Bank Review
+              {t("bank.presentReady")}
             </div>
             <div className="mt-0.5 text-base font-bold">
               {activeMatch.scenario_id ? `[${activeMatch.scenario_id}] ` : ""}
               {cleanDisplayLabel(activeMatch.title)}
             </div>
             <div className="mt-0.5 font-mono text-xs text-blue-100">
-              {activeMatch.id} · {formatWorkflowStatus(activeMatch.status)}
+              {activeMatch.id} ·{" "}
+              {t(`status.${activeMatch.status}` as TranslationKey) ||
+                formatWorkflowStatus(activeMatch.status)}
             </div>
           </div>
           <Link
@@ -160,7 +141,7 @@ export function BankDashboard({ user }: BankDashboardProps) {
             onClick={() => setActiveCaseId(activeMatch.id)}
             className="rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#0F2942] shadow-xs transition hover:bg-blue-50"
           >
-            Open Present Case Review →
+            {t("bank.openPresentReview")}
           </Link>
         </section>
       )}
@@ -205,7 +186,7 @@ export function BankDashboard({ user }: BankDashboardProps) {
 
       <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4">
-          <h2 className="text-base font-bold text-slate-900">Cases for Review</h2>
+          <h2 className="text-base font-bold text-slate-900">{t("bank.casesForReview")}</h2>
           <div className="flex flex-wrap items-center gap-2">
             <select
               aria-label="Filter queue by bank"
@@ -213,7 +194,7 @@ export function BankDashboard({ user }: BankDashboardProps) {
               onChange={(e) => setBankFilter(e.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
             >
-              <option value="ALL">All Banks</option>
+              <option value="ALL">{t("bank.allBanks")}</option>
               {MAJOR_INDIAN_BANKS.map((b) => (
                 <option key={b} value={b}>
                   {b}
@@ -269,7 +250,7 @@ export function BankDashboard({ user }: BankDashboardProps) {
               <tbody className="divide-y divide-slate-200 bg-white">
                 {filtered.map((c) => {
                   const ticket = getOpenSupportTicketForCase(c.id);
-                  const aiStage = inferRowAiStage(c);
+                  const aiRow = inferQueueRowAiResult(c);
                   return (
                   <tr key={c.id}>
                     <td className="px-6 py-4">
@@ -290,7 +271,18 @@ export function BankDashboard({ user }: BankDashboardProps) {
                       {cleanDisplayLabel(c.assigned_bank) || "—"}
                     </td>
                     <td className="px-4 py-4">
-                      <AiVerificationBadge stage={aiStage} />
+                      <div className="flex flex-col items-start gap-1">
+                        <AiVerificationBadge
+                          stage={aiRow.stage}
+                          confidence={aiRow.confidence}
+                        />
+                        {aiRow.manualVerification && (
+                          <ManualVerificationStatusBadge
+                            record={aiRow.manualVerification}
+                            compact
+                          />
+                        )}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-4 text-right font-semibold text-slate-900">
                       <div>{formatInr(c.held_amount)}</div>

@@ -17,7 +17,14 @@ import {
   getOpenSupportTicketForCase,
   resolveSupportTicket,
 } from "../utils/aiDocVerifier";
-import { cleanDisplayLabel, formatNoticeType, formatWorkflowStatus } from "../utils/display";
+import {
+  cleanDisplayLabel,
+  formatAuthorityName,
+  formatNoticeType,
+  formatReadableDateTime,
+  formatRoleName,
+  formatWorkflowStatus,
+} from "../utils/display";
 import { formatInr } from "../utils/money";
 
 export function OfficerCaseView() {
@@ -127,7 +134,7 @@ export function OfficerCaseView() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-sm">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -156,7 +163,7 @@ export function OfficerCaseView() {
                 `lienguard_report_${caseData.id}.pdf`
               )
             }
-            className="lg-btn-primary px-4 py-2 text-xs"
+            className="cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
             Download Reconciliation Report PDF
           </button>
@@ -169,8 +176,8 @@ export function OfficerCaseView() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-8">
           <AiQuickSummaryCard
             caseData={caseData}
             supportTicket={getOpenSupportTicketForCase(caseData.id)}
@@ -195,6 +202,10 @@ export function OfficerCaseView() {
                     <div>
                       <strong className="text-slate-900">Forwarding Bank:</strong>{" "}
                       {cleanDisplayLabel(caseData.assigned_bank || caseData.notice.bank)}
+                    </div>
+                    <div>
+                      <strong className="text-slate-900">Authority:</strong>{" "}
+                      {formatAuthorityName(caseData.notice.authority) || "—"}
                     </div>
                     <div>
                       <strong className="text-slate-900">Hold Type:</strong>{" "}
@@ -245,12 +256,13 @@ export function OfficerCaseView() {
               onBack={() => {}}
               onProceedToReport={() => {}}
               hideFooterNavigation
-              defaultTab="fundflow"
+              defaultTab="summary"
+              workflowActions={actions}
             />
           )}
         </div>
 
-        <aside className="space-y-6 lg:col-span-4">
+        <aside className="space-y-4 lg:col-span-4">
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">Official Officer Actions</h2>
             <form onSubmit={handleOfficerSubmit} className="mt-4 space-y-3">
@@ -346,13 +358,15 @@ export function OfficerCaseView() {
                 {actions.map((act) => (
                   <li key={act.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">{act.actor_name}</span>
+                      <span className="font-bold text-slate-900">{cleanDisplayLabel(act.actor_name)}</span>
                       <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        {act.actor_role}
+                        {formatRoleName(act.actor_role)}
                       </span>
                     </div>
                     <p className="mt-1 text-slate-700">{act.message}</p>
-                    <div className="mt-1 text-[11px] text-slate-500">{act.created_at}</div>
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      {formatReadableDateTime(act.created_at)}
+                    </div>
                   </li>
                 ))}
               </ul>

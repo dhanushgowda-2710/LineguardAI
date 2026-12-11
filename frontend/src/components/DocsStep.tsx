@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { extractInvoice, uploadSupportingDoc } from "../api";
+import { useLanguage } from "../i18n/translations";
 import type { Case, DocKind, ExtractedInvoice } from "../types";
 import {
   evaluateDocVerification,
@@ -10,6 +11,7 @@ import {
 import { cleanDisplayLabel } from "../utils/display";
 import { formatInr, paiseToRupeesText, parseRupeesToPaise } from "../utils/money";
 import { AiVerificationBadge, AiVerificationCallout } from "./AiVerificationBadge";
+import { DocumentIntakeDropzone } from "./DocumentIntakeDropzone";
 import {
   FieldCueBadge,
   FieldRequirementBadge,
@@ -41,8 +43,10 @@ export function DocsStep({
   onCaseUpdated,
   onBack,
   onRunAnalyze,
-  nextButtonLabel = "Continue to Send Folder",
+  nextButtonLabel,
 }: DocsStepProps) {
+  const { t } = useLanguage();
+  const resolvedNextLabel = nextButtonLabel ?? t("docs.continueSend");
   const [pasteText, setPasteText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [extracting, setExtracting] = useState(false);
@@ -89,7 +93,7 @@ export function DocsStep({
         setAmountRupees(paiseToRupeesText(res.amount_paise.value));
       }
       if (!res.status_flag) {
-        setExtractInfo("Done! Bill details filled automatically below. Review or adjust anything before attaching.");
+        setExtractInfo(t("docs.extractDone"));
       }
 
       const evalRes = evaluateDocVerification({
@@ -206,7 +210,7 @@ export function DocsStep({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <section className="lg-card p-6">
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
@@ -215,22 +219,17 @@ export function DocsStep({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-bold text-[#0F2942]">
-                Step 4: Add Shop Bills, Invoices, or Receipts
+                {t("docs.title")}
               </h2>
               <FieldRequirementBadge />
             </div>
-            <p className="mt-1 text-base text-slate-700">
-              If you sold goods or services for this payment, upload a photo or PDF of the bill
-              here. If you have no bill (or only a small cash sale), you can skip directly to the
-              next step.
-            </p>
           </div>
         </div>
 
         <div className="mt-4">
-          <HelpExampleDrawer buttonLabel="Need Help? Click for an Example Shop Bill">
+          <HelpExampleDrawer buttonLabel={t("docs.helpBtn")}>
             <p className="font-medium text-slate-900">
-              Any GST invoice, shop bill book photo, POS receipt, or delivery slip works:
+              {t("docs.helpIntro")}
             </p>
             <pre className="mt-2 whitespace-pre-wrap rounded-lg border border-slate-300 bg-white p-3 font-sans text-sm text-slate-800">
               {EXAMPLE_BILL_TEXT}
@@ -242,7 +241,7 @@ export function DocsStep({
               className="lg-btn-secondary mt-3 px-4 py-2 text-sm text-blue-700"
             >
               <SparklesIcon className="h-4 w-4" />
-              <span>Try Filling Example Bill Fields</span>
+              <span>{t("docs.tryExampleBtn")}</span>
             </button>
           </HelpExampleDrawer>
         </div>
@@ -250,7 +249,7 @@ export function DocsStep({
         {caseData.supporting_docs.length > 0 ? (
           <div className="mt-5 space-y-3">
             <h3 className="text-base font-bold text-[#0F2942]">
-              Bills already in your folder ({caseData.supporting_docs.length})
+              {t("docs.existingHeading", { count: caseData.supporting_docs.length })}
             </h3>
             <div className="grid gap-3 md:grid-cols-2">
               {caseData.supporting_docs.map((doc) => {
@@ -284,17 +283,17 @@ export function DocsStep({
                     {storedDocEval.detail}
                   </p>
                   <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-slate-700">
-                    <dt className="font-semibold">Paper type:</dt>
+                    <dt className="font-semibold">{t("docs.paperType")}</dt>
                     <dd>{doc.kind}</dd>
-                    <dt className="font-semibold">Bill / Order No:</dt>
+                    <dt className="font-semibold">{t("docs.billNo")}</dt>
                     <dd>{doc.invoice_no ?? "—"}</dd>
-                    <dt className="font-semibold">Date:</dt>
+                    <dt className="font-semibold">{t("docs.date")}</dt>
                     <dd>{doc.date ?? "—"}</dd>
-                    <dt className="font-semibold">Amount:</dt>
+                    <dt className="font-semibold">{t("docs.amount")}</dt>
                     <dd>{formatInr(doc.amount)}</dd>
-                    <dt className="font-semibold">Buyer Name:</dt>
+                    <dt className="font-semibold">{t("docs.buyer")}</dt>
                     <dd>{cleanDisplayLabel(doc.customer_name) || "—"}</dd>
-                    <dt className="font-semibold">Payment Ref:</dt>
+                    <dt className="font-semibold">{t("docs.payRef")}</dt>
                     <dd>{doc.utr ?? "—"}</dd>
                   </dl>
                 </div>
@@ -304,86 +303,51 @@ export function DocsStep({
           </div>
         ) : (
           <div className="mt-5 rounded-xl border-[1.5px] border-blue-200 bg-blue-50/50 p-4 text-[15px] text-[#0F2942]">
-            No bills uploaded yet. Attach a photo/PDF below, or click{" "}
-            <strong>{nextButtonLabel} →</strong> if you do not have one.
+            {t("docs.noneBanner", { nextLabel: resolvedNextLabel })}
           </div>
         )}
 
         <form
           onSubmit={handleAttachDoc}
-          className="mt-6 space-y-4 rounded-xl border-[1.5px] border-slate-200 bg-[#F4F6F9]/80 p-5"
+          className="mt-4 space-y-4 rounded-xl border-[1.5px] border-slate-200 bg-[#F4F6F9]/80 p-5"
         >
           <h3 className="text-base font-bold text-[#0F2942]">
-            Attach a New Bill, Receipt, or Delivery Proof
+            {t("docs.attachHeading")}
           </h3>
 
-          <div className="space-y-3 rounded-xl border-[1.5px] border-blue-200 bg-white p-4">
-            <div>
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-[15px] font-semibold text-slate-900">
-                  1. Choose Photo or PDF of Your Bill
-                </span>
-                <FieldRequirementBadge required />
-              </div>
-              <input
-                type="file"
-                accept=".csv,.png,.jpg,.jpeg,.pdf"
-                onChange={(e) => {
-                  const f = e.target.files?.[0] ?? null;
-                  setFile(f);
-                  if (
-                    f &&
-                    (f.name.toLowerCase().endsWith(".pdf") ||
-                      f.name.toLowerCase().endsWith(".csv") ||
-                      f.name.toLowerCase().endsWith(".txt"))
-                  ) {
-                    void runBillExtraction({ file: f });
-                  }
-                }}
-                className="block w-full text-sm font-medium text-slate-700 file:mr-3 file:cursor-pointer file:rounded-lg file:border-[1.5px] file:border-blue-300 file:bg-blue-50/60 file:px-3.5 file:py-2 file:text-sm file:font-semibold file:text-blue-700 hover:file:bg-blue-100/70"
-              />
-            </div>
+          <DocumentIntakeDropzone
+            title={t("docs.chooseFile")}
+            accept=".pdf,.png,.jpg,.jpeg,.csv,.txt"
+            selectedFile={file}
+            onFileSelected={(f) => {
+              setFile(f);
+              void runBillExtraction({ file: f });
+            }}
+            pasteText={pasteText}
+            onPasteTextChange={setPasteText}
+            onSubmitPasteText={() => void handleExtractBill()}
+            pastePlaceholder={t("docs.pastePlaceholder")}
+            submitPasteLabel={t("docs.autoFillBtn")}
+            busy={extracting}
+            busyLabel={t("docs.readingBill")}
+            exampleLabel={t("docs.tryExampleBtn")}
+            onTryExample={() => void handleTryExampleBill()}
+            pasteTextareaId="doc-paste"
+          />
 
-            <div className="border-t border-slate-200 pt-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-[15px] font-semibold text-slate-900">
-                  Or paste bill text to auto-fill boxes
-                </span>
-                <FieldRequirementBadge />
-              </div>
-              <textarea
-                rows={2}
-                value={pasteText}
-                onChange={(e) => setPasteText(e.target.value)}
-                placeholder="Optional: paste invoice, order receipt, or bill text..."
-                className="lg-input text-sm"
-              />
-              <div className="mt-2.5 flex justify-end">
-                <button
-                  type="button"
-                  disabled={extracting}
-                  onClick={handleExtractBill}
-                  className="lg-btn-secondary border-blue-300 text-sm text-blue-700 hover:bg-blue-50"
-                >
-                  <SparklesIcon className="h-4 w-4" />
-                  <span>{extracting ? "Reading bill..." : "Read & Auto-Fill Boxes"}</span>
-                </button>
-              </div>
-            </div>
-            {extractInfo && (
-              <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">
-                {extractInfo}
-              </p>
-            )}
-            {extractError && <p className="text-sm font-medium text-amber-800">{extractError}</p>}
-            {aiDraftResult && <AiVerificationCallout result={aiDraftResult} />}
-          </div>
+          {extractInfo && (
+            <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">
+              {extractInfo}
+            </p>
+          )}
+          {extractError && <p className="text-sm font-medium text-amber-800">{extractError}</p>}
+          {aiDraftResult && <AiVerificationCallout result={aiDraftResult} />}
 
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="doc-kind" className="text-[15px] font-semibold text-slate-900">
-                  Type of Paper
+                  {t("docs.kindLabel")}
                 </label>
                 <div className="flex items-center gap-1.5">
                   {renderAutoCue("doc_kind")}
@@ -396,17 +360,17 @@ export function DocsStep({
                 onChange={(e) => setDocKind(e.target.value as DocKind)}
                 className="lg-input mt-2"
               >
-                <option value="INVOICE">Shop Bill / GST Invoice</option>
-                <option value="POS">Card / UPI POS Slip</option>
-                <option value="DELIVERY">Delivery Slip / Transport Receipt</option>
-                <option value="OTHER">Other Supporting Paper</option>
+                <option value="INVOICE">{t("docs.kindInvoice")}</option>
+                <option value="POS">{t("docs.kindPos")}</option>
+                <option value="DELIVERY">{t("docs.kindDelivery")}</option>
+                <option value="OTHER">{t("docs.kindOther")}</option>
               </select>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="doc-invoice-no" className="text-[15px] font-semibold text-slate-900">
-                  Bill / Invoice / Order Number
+                  {t("docs.invoiceNoLabel")}
                 </label>
                 <div className="flex items-center gap-1.5">
                   {renderAutoCue("invoice_no")}
@@ -418,7 +382,7 @@ export function DocsStep({
                 type="text"
                 value={invoiceNo}
                 onChange={(e) => setInvoiceNo(e.target.value)}
-                placeholder="e.g. INV-2026-104"
+                placeholder={t("docs.invoiceNoPlaceholder")}
                 className="lg-input mt-2"
               />
             </div>
@@ -426,7 +390,7 @@ export function DocsStep({
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="doc-date" className="text-[15px] font-semibold text-slate-900">
-                  Bill Date
+                  {t("docs.dateLabel")}
                 </label>
                 <div className="flex items-center gap-1.5">
                   {renderAutoCue("date")}
@@ -445,7 +409,7 @@ export function DocsStep({
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="doc-customer-name" className="text-[15px] font-semibold text-slate-900">
-                  Customer / Buyer Name
+                  {t("docs.customerLabel")}
                 </label>
                 <div className="flex items-center gap-1.5">
                   {renderAutoCue("customer_name")}
@@ -457,7 +421,7 @@ export function DocsStep({
                 type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Name printed on bill"
+                placeholder={t("docs.customerPlaceholder")}
                 className="lg-input mt-2"
               />
             </div>
@@ -465,7 +429,7 @@ export function DocsStep({
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="doc-utr" className="text-[15px] font-semibold text-slate-900">
-                  Payment Reference Number (UTR / UPI ID)
+                  {t("docs.utrLabel")}
                 </label>
                 <div className="flex items-center gap-1.5">
                   {renderAutoCue("utr")}
@@ -477,7 +441,7 @@ export function DocsStep({
                 type="text"
                 value={docUtr}
                 onChange={(e) => setDocUtr(e.target.value)}
-                placeholder="12-digit number if shown"
+                placeholder={t("docs.utrPlaceholder")}
                 className="lg-input mt-2"
               />
             </div>
@@ -485,7 +449,7 @@ export function DocsStep({
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="doc-amount" className="text-[15px] font-semibold text-slate-900">
-                  Bill Amount in ₹
+                  {t("docs.amountLabel")}
                 </label>
                 <div className="flex items-center gap-1.5">
                   {renderAutoCue("amount")}
@@ -497,7 +461,7 @@ export function DocsStep({
                 type="text"
                 value={amountRupees}
                 onChange={(e) => setAmountRupees(e.target.value)}
-                placeholder="e.g. 450"
+                placeholder={t("docs.amountPlaceholder")}
                 className="lg-input mt-2"
               />
             </div>
@@ -525,7 +489,7 @@ export function DocsStep({
             disabled={!file || uploading}
             className="lg-btn-secondary border-blue-300 text-blue-700 hover:bg-blue-50"
           >
-            {uploading ? "Attaching..." : "Attach Bill to Folder"}
+            {uploading ? t("docs.attaching") : t("docs.attachBtn")}
           </button>
         </form>
       </section>
@@ -545,7 +509,7 @@ export function DocsStep({
           onClick={onBack}
           className="lg-btn-secondary px-5 py-3 text-base"
         >
-          ← Back
+          {t("docs.back")}
         </button>
         <button
           type="button"
@@ -554,11 +518,11 @@ export function DocsStep({
           className="lg-btn-primary px-7 py-3.5 text-base"
         >
           {analyzing
-            ? "Working..."
+            ? t("docs.working")
             : `${
                 caseData.supporting_docs.length > 0
-                  ? nextButtonLabel
-                  : "Skip Bills & Continue"
+                  ? resolvedNextLabel
+                  : t("docs.skipContinue")
               } →`}
         </button>
       </div>

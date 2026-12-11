@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getDemoAccounts, login } from "../api";
 import { LockClosedIcon, LienGuardLogo } from "../components/Icons";
+import { useLanguage } from "../i18n/translations";
 import type { DemoAccountHint, UserAccount } from "../types";
 import { cleanDisplayLabel, formatRoleName, roleBadgeClasses } from "../utils/display";
 
@@ -25,6 +26,7 @@ function roleSummary(role: DemoAccountHint["role"]): string {
 }
 
 export function Login({ onLoggedIn }: LoginProps) {
+  const { t } = useLanguage();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -84,11 +86,10 @@ export function Login({ onLoggedIn }: LoginProps) {
           <LienGuardLogo className="h-14 w-14 shrink-0" />
           <div className="max-w-2xl">
             <h1 className="text-2xl font-extrabold tracking-tight">
-              LienGuard — Easy Bank Hold &amp; Dispute Helper
+              {t("brand.name")} — {t("brand.subtitle")}
             </h1>
             <p className="mt-1 text-[15px] text-blue-100">
-              A simple step-by-step workspace for account holders, bank reviewers, and police
-              investigating officers.
+              {t("login.heroSub")}
             </p>
           </div>
         </div>
@@ -101,15 +102,15 @@ export function Login({ onLoggedIn }: LoginProps) {
               <LockClosedIcon className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-lg font-bold text-[#0F2942]">Account Sign In</h2>
-              <p className="text-xs text-slate-500">Enter your credentials or select a portal</p>
+              <h2 className="text-lg font-bold text-[#0F2942]">{t("login.signInTitle")}</h2>
+              <p className="text-xs text-slate-500">{t("login.signInSub")}</p>
             </div>
           </div>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
               <label htmlFor="login-email" className="block text-sm font-semibold text-slate-800">
-                Email address
+                {t("login.email")}
               </label>
               <input
                 id="login-email"
@@ -124,7 +125,7 @@ export function Login({ onLoggedIn }: LoginProps) {
 
             <div>
               <label htmlFor="login-password" className="block text-sm font-semibold text-slate-800">
-                Password
+                {t("login.password")}
               </label>
               <input
                 id="login-password"
@@ -151,16 +152,15 @@ export function Login({ onLoggedIn }: LoginProps) {
               disabled={loading}
               className="lg-btn-primary w-full py-3 text-base"
             >
-              {loading ? "Signing in..." : "Sign in"}
+              {loading ? t("login.signingIn") : t("login.signInBtn")}
             </button>
           </form>
         </section>
 
         <aside className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm lg:col-span-7">
-          <h2 className="text-lg font-bold text-[#0F2942]">Quick Portal Access</h2>
+          <h2 className="text-lg font-bold text-[#0F2942]">{t("login.quickPortal")}</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Choose a role below to step through the shared case workflow from customer submission
-            to officer review.
+            {t("login.quickPortalSub")}
           </p>
 
           <div className="mt-4 space-y-3">

@@ -1,11 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { getAudit, verifyAudit } from "../api";
-import type { AnalysisResult, AuditEvent, AuditVerifyResult, Case } from "../types";
-import { cleanDisplayLabel, formatObservationName } from "../utils/display";
+import type { AnalysisResult, AuditEvent, AuditVerifyResult, Case, WorkflowActionItem } from "../types";
+import {
+  cleanDisplayLabel,
+  formatAuditActor,
+  formatAuditEventType,
+  formatAuthorityName,
+  formatLedgerBasis,
+  formatNoticeType,
+  formatObservationName,
+  formatReadableDateTime,
+  formatRecordTypeLabel,
+  formatRoleName,
+  formatSourceTrust,
+  formatWorkflowActionLabel,
+} from "../utils/display";
 import { formatInr } from "../utils/money";
 import { BalanceTimeline } from "./BalanceTimeline";
 import { FundFlowView } from "./FundFlowView";
 import { StatusChip } from "./StatusChip";
+
+export type ResultTab = "summary" | "documents" | "verification" | "audit";
 
 interface ResultsStepProps {
   caseData: Case;
@@ -14,75 +29,65 @@ interface ResultsStepProps {
   onProceedToReport: () => void;
   hideFooterNavigation?: boolean;
   defaultTab?: ResultTab;
+  verificationSlot?: ReactNode;
+  workflowActions?: WorkflowActionItem[];
 }
-
-type ResultTab =
-  | "ledger"
-  | "hold"
-  | "coverage"
-  | "timeline"
-  | "fundflow"
-  | "observations"
-  | "deadlines"
-  | "missing"
-  | "audit";
 
 const TABS: { id: ResultTab; label: string; meaning: string }[] = [
   {
-    id: "ledger",
-    label: "Evidence Ledger",
+    id: "summary",
+    label: "Summary & Fund Flow",
     meaning:
-      "What this means: This table shows each paper and bank line, whether the bank confirms it (VERIFIED), only one side says it (CLAIMED), or two papers disagree (CONFLICTING).",
+      "Hold size vs. disputed amount, post-credit balance coverage, running balance timeline, and recorded fund-flow transfers.",
   },
   {
-    id: "hold",
-    label: "Hold Check",
+    id: "documents",
+    label: "Uploaded Documents",
     meaning:
-      "What this means: This compares how much money the bank froze or marked on hold against how much money is disputed in the notice.",
+      "Notice details, statement CSV preview/export, uploaded supporting bills, missing records, and deterministic ledger status.",
   },
   {
-    id: "coverage",
-    label: "Coverage",
+    id: "verification",
+    label: "Bank Verification & Remarks",
     meaning:
-      "What this means: This checks whether your account always held at least the disputed amount after the disputed payment arrived.",
-  },
-  {
-    id: "timeline",
-    label: "Balance Timeline",
-    meaning:
-      "What this means: This chart tracks your running account balance over time against the disputed credit date, the hold date, and the disputed amount.",
-  },
-  {
-    id: "fundflow",
-    label: "Fund Flow",
-    meaning:
-      "What this means: This diagram shows only the recorded transfers around the disputed credit (and upstream bank records where supplied), without guessing missing links.",
-  },
-  {
-    id: "observations",
-    label: "Observations",
-    meaning:
-      "What this means: These are plain facts counted from your bank statement; they are not a score and do not judge anyone.",
-  },
-  {
-    id: "deadlines",
-    label: "Deadlines",
-    meaning:
-      "What this means: These are calendar-day timelines mentioned in published summaries of the rules; they stay marked UNVERIFIED until checked against the official rulebook.",
-  },
-  {
-    id: "missing",
-    label: "Missing records",
-    meaning:
-      "What this means: These are papers or links that are not in the folder yet; missing a paper does not mean anyone did anything wrong.",
+      "Bank-verified statement attachment, source trust record, and official review remarks.",
   },
   {
     id: "audit",
-    label: "Audit trail",
+    label: "Tamper-Proof Audit Log",
     meaning:
-      "What this means: Every action on this case is recorded in order with a SHA-256 hash so any later change can be spotted.",
+      "Every action recorded in chronological order with a SHA-256 hash chain so any tampering is immediately detected.",
   },
 ];
+
+function downloadStatementCsvSnapshot(caseData: Case): void {
+  const rows = caseData.statement?.rows ?? [];
+  if (rows.length === 0) return;
+  const header = "date,time,ref,counterparty,debit_paise,credit_paise,balance_paise,description\n";
+  const body = rows
+    .map((r) =>
+      [
+        r.date,
+        r.time ?? "",
+        r.ref,
+        `"${(r.counterparty || "").replace(/"/g, '""')}"`,
+        r.debit,
+        r.credit,
+        r.balance,
+        `"${(r.description || "").replace(/"/g, '""')}"`,
+      ].join(",")
+    )
+    .join("\n");
+  const blob = new Blob([header + body], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = caseData.statement?.filename || `statement_${caseData.id}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 export function ResultsStep({
   caseData,
@@ -90,7 +95,9 @@ export function ResultsStep({
   onBack,
   onProceedToReport,
   hideFooterNavigation = false,
-  defaultTab = "ledger",
+  defaultTab = "summary",
+  verificationSlot,
+  workflowActions = [],
 }: ResultsStepProps) {
   const caseId = caseData.id;
   const [activeTab, setActiveTab] = useState<ResultTab>(defaultTab);
@@ -133,10 +140,11 @@ export function ResultsStep({
     }
   }
 
-  const currentTabMeta = TABS.find((t) => t.id === activeTab)!;
+  const currentTabMeta = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+  const stmtRows = caseData.statement?.rows ?? [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {analysis.incomplete && (
         <div
           role="status"
@@ -146,11 +154,11 @@ export function ResultsStep({
         </div>
       )}
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="lg-card p-5">
         <div
-          className="flex flex-wrap items-center gap-1.5"
+          className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3.5"
           role="tablist"
-          aria-label="Analysis result tabs"
+          aria-label="Case review workspace tabs"
         >
           {TABS.map((tab) => {
             const isSelected = tab.id === activeTab;
@@ -161,10 +169,10 @@ export function ResultsStep({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`cursor-pointer whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`cursor-pointer whitespace-nowrap rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
                   isSelected
-                    ? "border-blue-600 bg-blue-600 text-white shadow-xs"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-blue-50/70"
+                    ? "border-[#0F2942] bg-[#0F2942] text-white shadow-xs"
+                    : "border-slate-200 bg-[#F4F6F9] text-slate-700 hover:border-blue-300 hover:bg-blue-50/70 hover:text-[#0F2942]"
                 }`}
               >
                 {tab.label}
@@ -173,89 +181,51 @@ export function ResultsStep({
           })}
         </div>
 
-        <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+        <p className="mt-3 rounded-xl border border-slate-200 bg-[#F4F6F9]/80 px-4 py-2.5 text-sm text-slate-700">
           {currentTabMeta.meaning}
         </p>
 
         <div className="mt-5">
-          {activeTab === "ledger" && (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              {analysis.ledger.length === 0 ? (
-                <p className="p-4 text-sm text-slate-700">
-                  No ledger checks could be run yet (for example, when no bank statement is
-                  supplied).
+          {activeTab === "summary" && (
+            <div className="space-y-6">
+              <section className="space-y-3">
+                <h3 className="text-base font-bold text-[#0F2942]">Hold Size Check</h3>
+                <p className="text-[15px] font-medium text-slate-800">
+                  {analysis.hold_check.summary}
                 </p>
-              ) : (
-                <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
-                    <tr>
-                      <th className="px-4 py-3">Subject</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3">What exactly is verified</th>
-                      <th className="px-4 py-3">Fields compared</th>
-                      <th className="px-4 py-3">Sources</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 bg-white">
-                    {analysis.ledger.map((item) => (
-                      <tr key={item.id}>
-                        <td className="px-4 py-3 font-medium text-slate-900">{item.subject}</td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <StatusChip status={item.status} />
-                        </td>
-                        <td className="px-4 py-3 text-sm text-slate-800">
-                          {cleanDisplayLabel(item.verified_what)}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">{item.basis}</td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
-                          {item.sources.join(", ")}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-
-          {activeTab === "hold" && (
-            <div className="space-y-5">
-              <p className="text-lg font-medium text-slate-900">{analysis.hold_check.summary}</p>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Held / Frozen Amount
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-amber-900">
+                      Held / Frozen Amount
+                    </div>
+                    <div className="mt-1 text-2xl font-bold text-[#0F2942]">
+                      {formatInr(analysis.hold_check.held_amount)}
+                    </div>
                   </div>
-                  <div className="mt-1 text-2xl font-bold text-slate-900">
-                    {formatInr(analysis.hold_check.held_amount)}
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-blue-900">
+                      Disputed Total in Notice
+                    </div>
+                    <div className="mt-1 text-2xl font-bold text-[#0F2942]">
+                      {formatInr(analysis.hold_check.disputed_total)}
+                    </div>
                   </div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Disputed Total in Notice
+                  <div className="rounded-xl border border-slate-200 bg-[#F4F6F9] p-4">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      Difference (Held − Disputed)
+                    </div>
+                    <div className="mt-1 text-2xl font-bold text-[#0F2942]">
+                      {analysis.hold_check.difference === 0
+                        ? "Exact Match (₹0)"
+                        : formatInr(analysis.hold_check.difference)}
+                    </div>
                   </div>
-                  <div className="mt-1 text-2xl font-bold text-slate-900">
-                    {formatInr(analysis.hold_check.disputed_total)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Difference (Held − Disputed)
-                  </div>
-                  <div className="mt-1 text-2xl font-bold text-slate-900">
-                    {formatInr(analysis.hold_check.difference)}
-                  </div>
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  Flag: <span className="font-mono text-slate-900">{analysis.hold_check.flag}</span>
                 </div>
                 {analysis.hold_check.questions_for_reviewer.length > 0 && (
-                  <div className="mt-3">
-                    <h3 className="text-sm font-semibold text-slate-800">
+                  <div className="rounded-xl border border-slate-200 bg-white p-4">
+                    <h4 className="text-sm font-semibold text-[#0F2942]">
                       Questions a reviewer may wish to ask:
-                    </h3>
+                    </h4>
                     <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-slate-700">
                       {analysis.hold_check.questions_for_reviewer.map((q, i) => (
                         <li key={i}>{q}</li>
@@ -263,130 +233,383 @@ export function ResultsStep({
                     </ul>
                   </div>
                 )}
-              </div>
-            </div>
-          )}
+              </section>
 
-          {activeTab === "coverage" && (
-            <div className="space-y-4">
-              <p className="text-lg font-medium text-slate-900">{analysis.coverage.summary}</p>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Lowest Balance Since Credit
-                  </div>
-                  <div className="mt-1 text-2xl font-bold text-slate-900">
-                    {formatInr(analysis.coverage.lowest_balance)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Current Statement Balance
-                  </div>
-                  <div className="mt-1 text-2xl font-bold text-slate-900">
-                    {formatInr(analysis.coverage.current_balance)}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                    Always Covered Disputed Total?
-                  </div>
-                  <div className="mt-1 text-2xl font-bold text-slate-900">
-                    {analysis.coverage.covers_disputed === null
-                      ? "Not measured"
-                      : analysis.coverage.covers_disputed
-                        ? "Yes"
-                        : "No"}
-                  </div>
-                </div>
-              </div>
-              <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700">
-                {analysis.coverage.fungibility_note}
-              </p>
-            </div>
-          )}
-
-          {activeTab === "timeline" && (
-            <BalanceTimeline
-              caseData={caseData}
-              disputedTotalPaise={analysis.hold_check.disputed_total}
-            />
-          )}
-
-          {activeTab === "fundflow" && <FundFlowView caseId={caseId} />}
-
-          {activeTab === "observations" && (
-            <div className="overflow-x-auto rounded-xl border border-slate-300 bg-white">
-              {analysis.observations.length === 0 ? (
-                <p className="p-4 text-sm text-slate-800">
-                  No statement observations available.
+              <section className="space-y-3 border-t border-slate-200 pt-5">
+                <h3 className="text-base font-bold text-[#0F2942]">Post-Credit Balance Coverage</h3>
+                <p className="text-[15px] font-medium text-slate-800">
+                  {analysis.coverage.summary}
                 </p>
-              ) : (
-                <table className="min-w-full divide-y divide-slate-300 text-left text-sm">
-                  <thead className="border-b border-slate-300 bg-white text-xs font-semibold uppercase text-slate-800">
-                    <tr>
-                      <th className="px-4 py-3">Metric</th>
-                      <th className="px-4 py-3">Value</th>
-                      <th className="px-4 py-3">Plain meaning</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 bg-white">
-                    {analysis.observations.map((obs) => (
-                      <tr key={obs.name}>
-                        <td className="px-4 py-3 font-medium text-slate-900">
-                          {formatObservationName(obs.name)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-900">
-                          {obs.formatted_value}
-                        </td>
-                        <td className="px-4 py-3 text-slate-800">{obs.plain_meaning}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-
-          {activeTab === "deadlines" && (
-            <div className="space-y-3">
-              {analysis.deadline_notes.map((note) => (
-                <div
-                  key={note.id || note.text}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-sm font-semibold text-slate-900">
-                      {note.date ? `Calendar date: ${note.date}` : "No automatic calendar date"}
-                    </div>
-                    {!note.verified && <StatusChip status="UNVERIFIED" />}
-                  </div>
-                  <p className="mt-2 text-sm text-slate-800">{note.text}</p>
-                  <p className="mt-1 text-xs text-slate-500">Source: {note.source}</p>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {activeTab === "missing" && (
-            <div className="space-y-3">
-              {analysis.missing_records.length === 0 ? (
-                <p className="text-sm text-slate-700">No missing records noted.</p>
-              ) : (
-                analysis.missing_records.map((rec) => (
-                  <div
-                    key={rec.id}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-                  >
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-slate-200 bg-[#F4F6F9] p-4">
                     <div className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                      {rec.record_type}
+                      Lowest Balance Since Credit
                     </div>
-                    <p className="mt-1 text-sm text-slate-900">
-                      {cleanDisplayLabel(rec.description)}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">{rec.note}</p>
+                    <div className="mt-1 text-xl font-bold text-[#0F2942]">
+                      {formatInr(analysis.coverage.lowest_balance)}
+                    </div>
                   </div>
-                ))
+                  <div className="rounded-xl border border-slate-200 bg-[#F4F6F9] p-4">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      Current Statement Balance
+                    </div>
+                    <div className="mt-1 text-xl font-bold text-[#0F2942]">
+                      {formatInr(analysis.coverage.current_balance)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-[#F4F6F9] p-4">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                      Always Covered Disputed Total?
+                    </div>
+                    <div className="mt-1 text-xl font-bold text-[#0F2942]">
+                      {analysis.coverage.covers_disputed === null
+                        ? "Not measured"
+                        : analysis.coverage.covers_disputed
+                          ? "Yes"
+                          : "No"}
+                    </div>
+                  </div>
+                </div>
+                <p className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-medium text-slate-700">
+                  {analysis.coverage.fungibility_note}
+                </p>
+              </section>
+
+              <section className="space-y-3 border-t border-slate-200 pt-5">
+                <h3 className="text-base font-bold text-[#0F2942]">Balance Timeline</h3>
+                <BalanceTimeline
+                  caseData={caseData}
+                  disputedTotalPaise={analysis.hold_check.disputed_total}
+                />
+              </section>
+
+              <section className="space-y-3 border-t border-slate-200 pt-5">
+                <h3 className="text-base font-bold text-[#0F2942]">Recorded Fund Flow</h3>
+                <FundFlowView caseId={caseId} />
+              </section>
+
+              <section className="grid gap-4 border-t border-slate-200 pt-5 lg:grid-cols-2">
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F2942]">
+                    Statement Observations (Descriptive Only)
+                  </h3>
+                  {analysis.observations.length === 0 ? (
+                    <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                      No statement observations available.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                      <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                        <thead className="bg-slate-50 font-semibold uppercase text-slate-700">
+                          <tr>
+                            <th className="px-3 py-2">Metric</th>
+                            <th className="px-3 py-2">Value</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {analysis.observations.map((obs) => (
+                            <tr key={obs.name}>
+                              <td className="px-3 py-2 font-medium text-slate-900">
+                                {formatObservationName(obs.name)}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2 font-semibold text-slate-900">
+                                {obs.formatted_value}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold uppercase tracking-wider text-[#0F2942]">
+                    Published Deadline Notes
+                  </h3>
+                  <div className="space-y-2">
+                    {analysis.deadline_notes.map((note) => (
+                      <div
+                        key={note.id || note.text}
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">
+                            {note.date ? `Calendar date: ${note.date}` : "No automatic calendar date"}
+                          </span>
+                          {!note.verified && <StatusChip status="UNVERIFIED" />}
+                        </div>
+                        <p className="mt-1.5 text-slate-800">{note.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+
+          {activeTab === "documents" && (
+            <div className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Freeze / Lien Notice
+                  </div>
+                  {caseData.notice ? (
+                    <dl className="mt-2 space-y-1 text-slate-700">
+                      <div>
+                        <strong className="text-slate-900">Type:</strong>{" "}
+                        {formatNoticeType(caseData.notice.type)}
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">Reference No:</strong>{" "}
+                        {caseData.notice.reference_no || "—"}
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">Authority:</strong>{" "}
+                        {formatAuthorityName(caseData.notice.authority) || "—"}
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">Notice Date:</strong>{" "}
+                        {caseData.notice.placed_on || "Not stated"}
+                      </div>
+                      <div>
+                        <strong className="text-slate-900">Held vs Disputed:</strong>{" "}
+                        {formatInr(caseData.notice.held_amount)} vs{" "}
+                        {formatInr(caseData.notice.disputed_amount)}
+                      </div>
+                    </dl>
+                  ) : (
+                    <p className="mt-2 text-slate-600">No notice recorded yet.</p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Bank Statement CSV
+                    </span>
+                    {caseData.statement && (
+                      <button
+                        type="button"
+                        onClick={() => downloadStatementCsvSnapshot(caseData)}
+                        className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-[#0F2942] hover:bg-slate-100"
+                      >
+                        Download CSV ({stmtRows.length} rows)
+                      </button>
+                    )}
+                  </div>
+                  {caseData.statement ? (
+                    <div className="mt-2 space-y-1 text-slate-700">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-900">
+                          {formatSourceTrust(caseData.statement.source_trust)}
+                        </span>
+                        <StatusChip
+                          status={
+                            caseData.statement.source_trust === "USER_UPLOAD"
+                              ? "CLAIMED"
+                              : "VERIFIED"
+                          }
+                        />
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        File: {caseData.statement.filename || "statement.csv"} ·{" "}
+                        {stmtRows.length} entries
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-slate-600">No statement CSV attached yet.</p>
+                  )}
+                </div>
+              </div>
+
+              {stmtRows.length > 0 && (
+                <div>
+                  <h3 className="mb-2 text-sm font-bold text-[#0F2942]">
+                    Statement Preview (First {Math.min(8, stmtRows.length)} of {stmtRows.length} rows)
+                  </h3>
+                  <div className="overflow-x-auto rounded-xl border border-slate-200">
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
+                      <thead className="bg-slate-50 font-semibold uppercase text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2">Date</th>
+                          <th className="px-3 py-2">Ref / UTR</th>
+                          <th className="px-3 py-2">Counterparty</th>
+                          <th className="px-3 py-2 text-right">Debit</th>
+                          <th className="px-3 py-2 text-right">Credit</th>
+                          <th className="px-3 py-2 text-right">Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 bg-white">
+                        {stmtRows.slice(0, 8).map((r, i) => (
+                          <tr key={`${r.ref}-${i}`}>
+                            <td className="whitespace-nowrap px-3 py-2">{r.date}</td>
+                            <td className="whitespace-nowrap px-3 py-2 font-mono">{r.ref}</td>
+                            <td className="px-3 py-2">{cleanDisplayLabel(r.counterparty || r.description)}</td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right">
+                              {r.debit > 0 ? formatInr(r.debit) : "—"}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right">
+                              {r.credit > 0 ? formatInr(r.credit) : "—"}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right font-semibold">
+                              {formatInr(r.balance)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <h3 className="mb-2 text-sm font-bold text-[#0F2942]">
+                  Supporting Shop Bills &amp; Receipts ({caseData.supporting_docs.length})
+                </h3>
+                {caseData.supporting_docs.length === 0 ? (
+                  <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                    No customer bills or invoices uploaded yet.
+                  </p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {caseData.supporting_docs.map((doc) => (
+                      <div
+                        key={doc.id}
+                        className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-bold text-[#0F2942]">
+                            {doc.filename || doc.invoice_no || doc.id}
+                          </span>
+                          <StatusChip
+                            status={doc.source_trust === "USER_UPLOAD" ? "CLAIMED" : "VERIFIED"}
+                          />
+                        </div>
+                        <div className="mt-1.5 text-slate-700">
+                          Bill: {doc.invoice_no || "—"} · Date: {doc.date || "—"} · Amount:{" "}
+                          <strong>{formatInr(doc.amount)}</strong>
+                        </div>
+                        <div className="mt-0.5 text-slate-600">
+                          Buyer: {cleanDisplayLabel(doc.customer_name) || "—"} · UTR:{" "}
+                          <span className="font-mono">{doc.utr || "—"}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {analysis.missing_records.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-sm font-bold text-[#0F2942]">Missing Records Note</h3>
+                  {analysis.missing_records.map((rec) => (
+                    <div
+                      key={rec.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                    >
+                      <span className="font-bold uppercase text-slate-600">
+                        {formatRecordTypeLabel(rec.record_type)}:{" "}
+                      </span>
+                      <span className="text-slate-900">{cleanDisplayLabel(rec.description)}</span>
+                      <span className="ml-1 text-slate-600">— {rec.note}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div>
+                <h3 className="mb-2 text-sm font-bold text-[#0F2942]">
+                  Deterministic Evidence Ledger
+                </h3>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  {analysis.ledger.length === 0 ? (
+                    <p className="p-4 text-sm text-slate-700">
+                      No ledger checks could be run yet (for example, when no bank statement is
+                      supplied).
+                    </p>
+                  ) : (
+                    <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
+                      <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
+                        <tr>
+                          <th className="px-4 py-3">Subject</th>
+                          <th className="px-4 py-3">Status</th>
+                          <th className="px-4 py-3">What exactly is verified</th>
+                          <th className="px-4 py-3">Fields compared</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200 bg-white">
+                        {analysis.ledger.map((item) => (
+                          <tr key={item.id}>
+                            <td className="px-4 py-3 font-medium text-slate-900">{item.subject}</td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              <StatusChip status={item.status} />
+                            </td>
+                            <td className="px-4 py-3 text-sm text-slate-800">
+                              {cleanDisplayLabel(item.verified_what)}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-600">
+                              {formatLedgerBasis(item.basis)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === "verification" && (
+            <div className="space-y-4">
+              {verificationSlot ? (
+                verificationSlot
+              ) : (
+                <div className="space-y-4">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+                    <div className="font-bold text-[#0F2942]">Statement Verification Source</div>
+                    <p className="mt-1 text-slate-700">
+                      {caseData.statement
+                        ? `${formatSourceTrust(caseData.statement.source_trust)} (${stmtRows.length} rows)`
+                        : "No statement record attached yet."}
+                    </p>
+                  </div>
+                  <div>
+                    <h3 className="mb-2 text-sm font-bold text-[#0F2942]">
+                      Bank Review &amp; Officer Remarks ({workflowActions.length})
+                    </h3>
+                    {workflowActions.length === 0 ? (
+                      <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
+                        No remarks recorded yet.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2.5">
+                        {workflowActions.map((act) => (
+                          <li
+                            key={act.id}
+                            className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-slate-900">
+                                {cleanDisplayLabel(act.actor_name)} ·{" "}
+                                {formatRoleName(act.actor_role)}
+                              </span>
+                              <span className="rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                                {formatWorkflowActionLabel(act.action_type)}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-slate-700">{act.message}</p>
+                            <div className="mt-1 text-[11px] text-slate-500">
+                              {formatReadableDateTime(act.created_at)}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -398,9 +621,9 @@ export function ResultsStep({
                   type="button"
                   disabled={verifying}
                   onClick={handleVerifyChain}
-                  className="cursor-pointer rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="cursor-pointer rounded-xl bg-[#0F2942] px-4 py-2 text-sm font-semibold text-white hover:bg-[#163A5F] disabled:opacity-50"
                 >
-                  {verifying ? "Verifying chain..." : "Verify chain"}
+                  {verifying ? "Verifying chain..." : "Verify SHA-256 Chain"}
                 </button>
                 {verifyResult && (
                   <div
@@ -412,8 +635,8 @@ export function ResultsStep({
                     }`}
                   >
                     {verifyResult.valid
-                      ? `Chain verified (${verifyResult.checked_events} events intact)`
-                      : `Chain broken at seq ${verifyResult.first_broken_seq} (${verifyResult.first_broken_event_type}): ${verifyResult.reason}`}
+                      ? `Chain Verified ✓ (${verifyResult.checked_events} events intact)`
+                      : `Chain broken at step ${verifyResult.first_broken_seq}: ${verifyResult.reason}`}
                   </div>
                 )}
               </div>
@@ -434,22 +657,24 @@ export function ResultsStep({
                   <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
                     <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-600">
                       <tr>
-                        <th className="px-3 py-2.5">Seq</th>
-                        <th className="px-3 py-2.5">Event</th>
-                        <th className="px-3 py-2.5">Actor</th>
-                        <th className="px-3 py-2.5">Timestamp</th>
-                        <th className="px-3 py-2.5">SHA-256</th>
+                        <th className="px-3 py-2.5">#</th>
+                        <th className="px-3 py-2.5">Activity</th>
+                        <th className="px-3 py-2.5">Role</th>
+                        <th className="px-3 py-2.5">Time</th>
+                        <th className="px-3 py-2.5">SHA-256 Seal</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 bg-white">
                       {auditEvents.map((ev) => (
                         <tr key={ev.seq}>
                           <td className="px-3 py-2 font-mono text-xs">{ev.seq}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-900">
-                            {ev.event_type}
+                          <td className="px-3 py-2 font-semibold text-[#0F2942]">
+                            {formatAuditEventType(ev.event_type)}
                           </td>
-                          <td className="px-3 py-2 text-slate-700">{ev.actor}</td>
-                          <td className="px-3 py-2 text-xs text-slate-500">{ev.timestamp}</td>
+                          <td className="px-3 py-2 text-slate-700">{formatAuditActor(ev.actor)}</td>
+                          <td className="whitespace-nowrap px-3 py-2 text-xs text-slate-600">
+                            {formatReadableDateTime(ev.timestamp)}
+                          </td>
                           <td className="px-3 py-2 font-mono text-xs text-slate-600">
                             {ev.hash.slice(0, 16)}...
                           </td>
@@ -476,9 +701,9 @@ export function ResultsStep({
           <button
             type="button"
             onClick={onProceedToReport}
-            className="cursor-pointer rounded-xl bg-slate-900 px-6 py-3 text-base font-semibold text-white shadow-xs hover:bg-slate-800"
+            className="cursor-pointer rounded-xl bg-blue-600 px-6 py-3 text-base font-semibold text-white shadow-xs hover:bg-blue-700"
           >
-            Proceed to Report
+            Continue to Report &amp; Letters
           </button>
         </div>
       )}

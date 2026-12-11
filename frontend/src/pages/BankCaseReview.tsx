@@ -10,32 +10,42 @@ import {
   setActiveCaseId,
   uploadBankStatement,
 } from "../api";
-import { AiQuickSummaryCard } from "../components/AiVerificationBadge";
-import { ResultsStep } from "../components/ResultsStep";
-import { SendIcon } from "../components/Icons";
-import { StatusChip } from "../components/StatusChip";
-import type { AnalysisResult, Case, WorkflowActionItem } from "../types";
 import {
+  AiQuickSummaryCard,
+  AiVerificationBadge,
+  ManualVerificationStatusBadge,
+} from "../components/AiVerificationBadge";
+import { ResultsStep } from "../components/ResultsStep";
+import { SendIcon, ShieldCheckIcon } from "../components/Icons";
+import { useLanguage } from "../i18n/translations";
+import type { AnalysisResult, Case, UserAccount, WorkflowActionItem } from "../types";
+import {
+  computeCaseAiSummary,
+  getManualVerification,
   getOpenSupportTicketForCase,
   resolveSupportTicket,
+  saveManualVerification,
 } from "../utils/aiDocVerifier";
 import {
   cleanDisplayLabel,
-  formatNoticeType,
-  formatSourceTrust,
+  formatReadableDateTime,
+  formatRoleName,
+  formatWorkflowActionLabel,
   formatWorkflowStatus,
   workflowStatusBadgeClasses,
 } from "../utils/display";
-import { formatInr } from "../utils/money";
 
-export function BankCaseReview() {
+export function BankCaseReview({ user }: { user?: UserAccount }) {
   const { id } = useParams();
+  const { t } = useLanguage();
   const [caseData, setCaseData] = useState<Case | null>(null);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [actions, setActions] = useState<WorkflowActionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [, setTicketTick] = useState(0);
+  const [manualNote, setManualNote] = useState("");
+  const [manualBusy, setManualBusy] = useState(false);
 
   const [actionType, setActionType] = useState<
     "request_docs" | "internal_remark" | "complete_review"
@@ -134,6 +144,49 @@ export function BankCaseReview() {
     }
   }
 
+  async function handleManualVerification(decision: "MANUALLY_VERIFIED" | "MANUAL_FLAGGED") {
+    if (!id) return;
+    setManualBusy(true);
+    setActionError(null);
+    setActionSuccess(null);
+    const reviewerName = cleanDisplayLabel(user?.display_name) || "Bank Officer";
+    const now = new Date().toISOString();
+    const noteText = manualNote.trim();
+    try {
+      saveManualVerification(id, {
+        status: decision,
+        reviewerName,
+        reviewedAt: now,
+        note: noteText || undefined,
+      });
+      setTicketTick((n) => n + 1);
+
+      if (decision === "MANUALLY_VERIFIED") {
+        await bankReviewAction(id, {
+          action: "internal_remark",
+          message: `Manually Verified by Bank Officer (${reviewerName})${noteText ? `: ${noteText}` : "."}`,
+        });
+        setActionSuccess(`Manually Verified by Bank Officer (${reviewerName}) and logged.`);
+      } else {
+        await bankReviewAction(id, {
+          action: "request_docs",
+          message: `Manual Check Failed — Re-upload Requested by ${reviewerName}${
+            noteText
+              ? `: ${noteText}`
+              : ": Please upload a clearer photo or PDF copy of your notice and supporting bill."
+          }`,
+        });
+        setActionSuccess(`Flagged as unclear; re-upload requested from customer.`);
+      }
+      setManualNote("");
+      await refreshAll(id);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not save manual verification.");
+    } finally {
+      setManualBusy(false);
+    }
+  }
+
   async function handleUploadBankStatement(e: React.FormEvent) {
     e.preventDefault();
     if (!id || !bankCsvFile) return;
@@ -178,7 +231,7 @@ export function BankCaseReview() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-sm">
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -199,7 +252,7 @@ export function BankCaseReview() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to={`/report/${caseData.id}`}
-            className="lg-btn-secondary px-4 py-2 text-xs"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
             Export Package &amp; Letters
           </Link>
@@ -211,21 +264,21 @@ export function BankCaseReview() {
                 `lienguard_report_${caseData.id}.pdf`
               )
             }
-            className="lg-btn-primary px-4 py-2 text-xs"
+            className="cursor-pointer rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
             Download Report PDF
           </button>
           <Link
             to="/bank"
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-100"
+            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
           >
             Back to Queue
           </Link>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-8">
           <AiQuickSummaryCard
             caseData={caseData}
             supportTicket={getOpenSupportTicketForCase(caseData.id)}
@@ -236,103 +289,70 @@ export function BankCaseReview() {
             }}
           />
 
-          <section className="lg-card p-5">
-            <h2 className="text-base font-bold text-slate-900">
-              Customer Uploads &amp; Bank-Side Transaction Record
-            </h2>
-            <div className="mt-3 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Notice Summary
+          {(() => {
+            const aiSummary = computeCaseAiSummary(caseData);
+            const manualRec = getManualVerification(caseData.id);
+            return (
+              <section
+                aria-label="Manual Document Verification"
+                className="lg-card border-slate-300 p-5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheckIcon className="h-5 w-5 text-[#0F2942]" />
+                    <h2 className="text-base font-bold text-[#0F2942]">
+                      {t("ai.manualSectionTitle")}
+                    </h2>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                      <span>AI:</span>
+                      <AiVerificationBadge
+                        stage={aiSummary.overallStage}
+                        confidence={aiSummary.overallConfidence}
+                      />
+                    </span>
+                    <ManualVerificationStatusBadge record={manualRec} />
+                  </div>
                 </div>
-                {caseData.notice ? (
-                  <dl className="mt-2 space-y-1 text-slate-700">
-                    <div>
-                      <strong className="text-slate-900">Type:</strong>{" "}
-                      {formatNoticeType(caseData.notice.type)}
-                    </div>
-                    <div>
-                      <strong className="text-slate-900">Ref:</strong> {caseData.notice.reference_no}
-                    </div>
-                    <div>
-                      <strong className="text-slate-900">Authority:</strong>{" "}
-                      {cleanDisplayLabel(caseData.notice.authority)}
-                    </div>
-                    <div>
-                      <strong className="text-slate-900">Held vs Disputed:</strong>{" "}
-                      {formatInr(caseData.notice.held_amount)} vs{" "}
-                      {formatInr(caseData.notice.disputed_amount)}
-                    </div>
-                  </dl>
-                ) : (
-                  <p className="mt-2 text-slate-600">No notice recorded.</p>
+
+                {manualRec && (
+                  <div className="mt-3 rounded-xl border border-slate-200 bg-[#F4F6F9] px-3.5 py-2.5 text-xs text-slate-700">
+                    <span className="font-bold text-[#0F2942]">{manualRec.reviewerName}</span> ·{" "}
+                    <span>{new Date(manualRec.reviewedAt).toLocaleString()}</span>
+                    {manualRec.note && <span className="ml-2 text-slate-800">— {manualRec.note}</span>}
+                  </div>
                 )}
-              </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Statement &amp; Customer Supporting Docs
+                <div className="mt-3.5 flex flex-wrap items-center gap-3">
+                  <input
+                    type="text"
+                    value={manualNote}
+                    onChange={(e) => setManualNote(e.target.value)}
+                    placeholder="Optional manual check note (e.g. Verified original invoice PDF)..."
+                    className="lg-input min-h-[42px] flex-1 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={manualBusy}
+                    onClick={() => void handleManualVerification("MANUALLY_VERIFIED")}
+                    className="min-h-[42px] cursor-pointer rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    {t("ai.manualVerifyBtn")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={manualBusy}
+                    onClick={() => void handleManualVerification("MANUAL_FLAGGED")}
+                    className="min-h-[42px] cursor-pointer rounded-xl border-[1.5px] border-rose-300 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-800 transition hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    {t("ai.manualFlagBtn")}
+                  </button>
                 </div>
-                <div className="mt-2 space-y-1.5 text-slate-700">
-                  <div>
-                    <strong className="text-slate-900">Statement:</strong>{" "}
-                    {caseData.statement
-                      ? `${formatSourceTrust(caseData.statement.source_trust)} (${caseData.statement.rows.length} rows)`
-                      : "None supplied"}
-                  </div>
-                  <div>
-                    <strong className="text-slate-900">Supporting bills:</strong>{" "}
-                    {caseData.supporting_docs.length}
-                  </div>
-                  {caseData.supporting_docs.map((doc) => (
-                    <div
-                      key={doc.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                    >
-                      <span className="truncate font-medium text-slate-800">
-                        {doc.filename || doc.id} ({formatInr(doc.amount)})
-                      </span>
-                      <StatusChip status="CLAIMED" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <form
-              onSubmit={handleUploadBankStatement}
-              className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5"
-            >
-              <div className="flex-1 min-w-[200px]">
-                <label htmlFor="bank-stmt-file" className="block text-xs font-semibold text-slate-800">
-                  Upload Bank-Verified Statement CSV (marks source_trust = BANK_SIGNED_PDF_VALID)
-                </label>
-                <input
-                  id="bank-stmt-file"
-                  type="file"
-                  accept=".csv"
-                  onChange={(e) => setBankCsvFile(e.target.files?.[0] ?? null)}
-                  className="mt-1 block w-full text-xs text-slate-700"
-                />
-              </div>
-              <select
-                aria-label="Bank CSV amount unit"
-                value={amountUnit}
-                onChange={(e) => setAmountUnit(e.target.value as "paise" | "rupees")}
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
-              >
-                <option value="rupees">Rupees</option>
-                <option value="paise">Paise</option>
-              </select>
-              <button
-                type="submit"
-                disabled={!bankCsvFile || uploadingBankStmt}
-                className="cursor-pointer rounded-lg border border-slate-900 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-40"
-              >
-                {uploadingBankStmt ? "Uploading..." : "Attach Bank Record"}
-              </button>
-            </form>
-          </section>
+              </section>
+            );
+          })()}
 
           {analysis && (
             <ResultsStep
@@ -341,11 +361,84 @@ export function BankCaseReview() {
               onBack={() => {}}
               onProceedToReport={() => {}}
               hideFooterNavigation
+              defaultTab="summary"
+              verificationSlot={
+                <div className="space-y-5">
+                  <form
+                    onSubmit={handleUploadBankStatement}
+                    className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4"
+                  >
+                    <div className="flex-1 min-w-[220px]">
+                      <label htmlFor="bank-stmt-file" className="block text-xs font-semibold text-slate-800">
+                        Upload Bank Statement CSV (Marks statement as Bank-Verified Official Record)
+                      </label>
+                      <input
+                        id="bank-stmt-file"
+                        type="file"
+                        accept=".csv"
+                        onChange={(e) => setBankCsvFile(e.target.files?.[0] ?? null)}
+                        className="mt-1.5 block w-full text-xs text-slate-700"
+                      />
+                    </div>
+                    <select
+                      aria-label="Bank CSV amount unit"
+                      value={amountUnit}
+                      onChange={(e) => setAmountUnit(e.target.value as "paise" | "rupees")}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                    >
+                      <option value="rupees">Rupees</option>
+                      <option value="paise">Paise</option>
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={!bankCsvFile || uploadingBankStmt}
+                      className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-40"
+                    >
+                      {uploadingBankStmt ? "Uploading..." : "Attach Bank Record"}
+                    </button>
+                  </form>
+
+                  <div>
+                    <h3 className="mb-2 text-sm font-bold text-[#0F2942]">
+                      Review Log &amp; Remarks ({actions.length})
+                    </h3>
+                    {actions.length === 0 ? (
+                      <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                        No review actions recorded yet.
+                      </p>
+                    ) : (
+                      <ul className="space-y-2.5">
+                        {actions.map((act) => (
+                          <li
+                            key={act.id}
+                            className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-bold text-slate-900">
+                                {cleanDisplayLabel(act.actor_name)} · {formatRoleName(act.actor_role)}
+                              </span>
+                              <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {act.visibility === "BANK_INTERNAL"
+                                  ? "Internal Bank Note"
+                                  : formatWorkflowActionLabel(act.action_type)}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-slate-700">{act.message}</p>
+                            <div className="mt-1 text-[11px] text-slate-500">
+                              {formatReadableDateTime(act.created_at)}
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              }
             />
           )}
         </div>
 
-        <aside className="space-y-6 lg:col-span-4">
+        <aside className="space-y-4 lg:col-span-4">
           <section className="rounded-2xl border border-blue-200 bg-gradient-to-b from-blue-50/60 to-white p-5 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-[#0F2942]">
@@ -487,13 +580,17 @@ export function BankCaseReview() {
                     className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-slate-900">{act.actor_name}</span>
+                      <span className="font-bold text-slate-900">{cleanDisplayLabel(act.actor_name)}</span>
                       <span className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        {act.visibility === "BANK_INTERNAL" ? "INTERNAL" : act.action_type}
+                        {act.visibility === "BANK_INTERNAL"
+                          ? "Internal Bank Note"
+                          : formatWorkflowActionLabel(act.action_type)}
                       </span>
                     </div>
                     <p className="mt-1 text-slate-700">{act.message}</p>
-                    <div className="mt-1 text-[11px] text-slate-500">{act.created_at}</div>
+                    <div className="mt-1 text-[11px] text-slate-500">
+                      {formatReadableDateTime(act.created_at)}
+                    </div>
                   </li>
                 ))}
               </ul>

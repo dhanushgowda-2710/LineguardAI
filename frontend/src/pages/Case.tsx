@@ -5,14 +5,23 @@ import { DocsStep } from "../components/DocsStep";
 import { NoticeStep } from "../components/NoticeStep";
 import { StatementStep } from "../components/StatementStep";
 import { StepProgressBar } from "../components/StepProgressBar";
+import { useLanguage, type TranslationKey } from "../i18n/translations";
 import type { Case, WorkflowActionItem } from "../types";
-import { cleanDisplayLabel, formatNoticeType, formatWorkflowStatus, workflowStatusBadgeClasses } from "../utils/display";
+import {
+  cleanDisplayLabel,
+  formatNoticeType,
+  formatReadableDateTime,
+  formatWorkflowActionLabel,
+  formatWorkflowStatus,
+  workflowStatusBadgeClasses,
+} from "../utils/display";
 import { formatInr } from "../utils/money";
 
 export function Case() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { t } = useLanguage();
 
   const [caseData, setCaseData] = useState<Case | null>(null);
   const [workflowActions, setWorkflowActions] = useState<WorkflowActionItem[]>([]);
@@ -86,25 +95,25 @@ export function Case() {
 
   if (!id) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <StepProgressBar currentStep={2} maxReachableStep={2} />
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <h1 className="text-xl font-bold text-slate-900">No Active Case Open</h1>
+          <h1 className="text-xl font-bold text-slate-900">{t("case.noActiveTitle")}</h1>
           <p className="mt-2 text-base text-slate-600">
-            Create a new case folder or select one from your My Cases dashboard to begin.
+            {t("case.noActiveDesc")}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to="/merchant"
               className="inline-block rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
             >
-              Go to My Cases
+              {t("case.goToMyCases")}
             </Link>
             <Link
               to="/merchant/new"
               className="inline-block rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
             >
-              Create New Case
+              {t("case.createNew")}
             </Link>
           </div>
         </section>
@@ -153,7 +162,7 @@ export function Case() {
     caseData.status === "OFFICER_INFO_REQUESTED";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <StepProgressBar
         currentStep={step}
         maxReachableStep={maxStep}
@@ -242,14 +251,16 @@ export function Case() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                Additional Documents / Information Requested
+                {t("case.addlDocsReq")}
               </div>
               <ul className="mt-2 space-y-2 text-sm text-amber-950">
                 {docRequests.map((req) => (
                   <li key={req.id} className="rounded-xl border border-amber-200 bg-white/80 p-3">
                     <div className="font-semibold">
-                      {req.actor_name} ·{" "}
-                      <span className="font-normal text-xs text-slate-600">{req.created_at}</span>
+                      {cleanDisplayLabel(req.actor_name)} ·{" "}
+                      <span className="font-normal text-xs text-slate-600">
+                        {formatReadableDateTime(req.created_at)}
+                      </span>
                     </div>
                     <p className="mt-1">{req.message}</p>
                   </li>
@@ -262,7 +273,7 @@ export function Case() {
                 onClick={() => goToStep(4)}
                 className="cursor-pointer rounded-xl bg-amber-900 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800"
               >
-                Upload Requested Document
+                {t("case.uploadReqDoc")}
               </button>
             )}
           </div>
@@ -294,59 +305,60 @@ export function Case() {
           onCaseUpdated={setCaseData}
           onBack={() => goToStep(3)}
           onRunAnalyze={() => goToStep(5)}
-          nextButtonLabel="Continue to Send Folder"
+          nextButtonLabel={t("docs.continueSend")}
         />
       )}
 
       {step === 5 && (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <section className="lg-card p-6">
             <h2 className="text-xl font-bold text-[#0F2942]">
-              Step 5: Check Your Folder &amp; Send to Bank
+              {t("case.step5Title")}
             </h2>
             <p className="mt-1 text-base text-slate-700">
-              Here is a summary of everything in your folder. Send it to your bank reviewer when
-              ready, or download your report and polite request letters.
+              {t("case.step5Desc")}
             </p>
 
             <div className="mt-5 grid gap-4 md:grid-cols-3">
               <div className="rounded-xl border-[1.5px] border-slate-200 bg-[#F4F6F9]/70 p-4">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  1. Bank Notice
+                  {t("case.cardNotice")}
                 </div>
                 <div className="mt-1 text-base font-bold text-[#0F2942]">
-                  {caseData.notice ? "Added ✓" : "Still Needed"}
+                  {caseData.notice ? t("case.added") : t("case.stillNeeded")}
                 </div>
                 <div className="mt-1 text-sm text-slate-700">
                   {caseData.notice
-                    ? `Money Locked: ${formatInr(caseData.notice.held_amount)}`
-                    : "Fill notice details in Step 2."}
+                    ? `${t("case.moneyLocked")} ${formatInr(caseData.notice.held_amount)}`
+                    : t("case.fillNoticeStep2")}
                 </div>
               </div>
 
               <div className="rounded-xl border-[1.5px] border-slate-200 bg-[#F4F6F9]/70 p-4">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  2. Passbook CSV (Optional)
+                  {t("case.cardStmt")}
                 </div>
                 <div className="mt-1 text-base font-bold text-[#0F2942]">
-                  {caseData.statement ? `${caseData.statement.rows.length} entries` : "Skipped"}
+                  {caseData.statement
+                    ? t("stmt.entries", { count: caseData.statement.rows.length })
+                    : t("case.skipped")}
                 </div>
                 <div className="mt-1 text-sm text-slate-700">
                   {caseData.statement
                     ? cleanDisplayLabel(caseData.statement.account_label)
-                    : "You can attach CSV anytime in Step 3."}
+                    : t("case.attachCsvStep3")}
                 </div>
               </div>
 
               <div className="rounded-xl border-[1.5px] border-slate-200 bg-[#F4F6F9]/70 p-4">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  3. Shop Bills (Optional)
+                  {t("case.cardBills")}
                 </div>
                 <div className="mt-1 text-base font-bold text-[#0F2942]">
-                  {caseData.supporting_docs.length} file(s) attached
+                  {t("case.filesAttached", { count: caseData.supporting_docs.length })}
                 </div>
                 <div className="mt-1 text-sm text-slate-700">
-                  Invoices, receipts, or delivery slips added in Step 4.
+                  {t("case.billsDesc")}
                 </div>
               </div>
             </div>
@@ -368,7 +380,7 @@ export function Case() {
               </div>
             )}
 
-            <div className="mt-6 flex flex-wrap items-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center gap-3">
               {canSubmit ? (
                 <button
                   type="button"
@@ -377,16 +389,20 @@ export function Case() {
                   className="lg-btn-primary px-6 py-3 text-base"
                 >
                   {submitting
-                    ? "Sending folder..."
+                    ? t("case.sendingFolder")
                     : caseData.status === "DRAFT"
-                      ? `Send Folder to ${cleanDisplayLabel(caseData.assigned_bank) || "Bank"} →`
-                      : "Send Updated Folder →"}
+                      ? t("case.sendFolderTo", {
+                          bank: cleanDisplayLabel(caseData.assigned_bank) || "Bank",
+                        })
+                      : t("case.sendUpdatedFolder")}
                 </button>
               ) : (
                 <div
                   className={`rounded-xl border px-4 py-2.5 text-sm font-semibold ${workflowStatusBadgeClasses(caseData.status)}`}
                 >
-                  Current Status: {formatWorkflowStatus(caseData.status)}
+                  {t("case.currentStatus")}{" "}
+                  {t(`status.${caseData.status}` as TranslationKey) ||
+                    formatWorkflowStatus(caseData.status)}
                 </div>
               )}
 
@@ -395,21 +411,20 @@ export function Case() {
                 onClick={() => navigate(`/report/${caseData.id}`)}
                 className="lg-btn-secondary px-5 py-3 text-base"
               >
-                Get Report &amp; Draft Letters →
+                {t("case.getReportLetters")}
               </button>
             </div>
           </section>
 
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h3 className="text-lg font-bold text-slate-900">Official Updates &amp; Requests</h3>
+            <h3 className="text-lg font-bold text-slate-900">{t("case.officialUpdates")}</h3>
             <p className="mt-1 text-sm text-slate-600">
-              Updates shared with you by the bank reviewer or investigating authority. Internal
-              bank working notes are kept private to reviewers.
+              {t("case.officialUpdatesDesc")}
             </p>
 
             {workflowActions.length === 0 ? (
               <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                No updates posted yet. Submit your folder when ready to begin bank review.
+                {t("case.noUpdates")}
               </div>
             ) : (
               <ul className="mt-4 space-y-3">
@@ -420,9 +435,11 @@ export function Case() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-slate-900">
-                        {act.actor_name} · {act.action_type.replaceAll("_", " ")}
+                        {act.actor_name} · {formatWorkflowActionLabel(act.action_type)}
                       </span>
-                      <span className="text-xs text-slate-500">{act.created_at}</span>
+                      <span className="text-xs text-slate-500">
+                        {formatReadableDateTime(act.created_at)}
+                      </span>
                     </div>
                     <p className="mt-1.5 text-slate-800">{act.message}</p>
                   </li>
@@ -437,13 +454,13 @@ export function Case() {
               onClick={() => goToStep(4)}
               className="cursor-pointer rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
             >
-              Back to Supporting Docs
+              {t("case.backToDocs")}
             </button>
             <Link
               to="/merchant"
               className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-100"
             >
-              Return to My Cases
+              {t("case.returnMyCases")}
             </Link>
           </div>
         </div>
