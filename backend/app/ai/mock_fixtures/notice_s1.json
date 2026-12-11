@@ -1,0 +1,52 @@
+{
+  "notice_type": {
+    "value": "DEBIT_FREEZE",
+    "confidence": 0.96,
+    "evidence_text": "Account Debit Freeze placed pursuant to Cyber Crime Reporting Cell intimation"
+  },
+  "authority": {
+    "value": "Cyber Crime Reporting Cell (Simulated)",
+    "confidence": 0.94,
+    "evidence_text": "Issuing Authority: Cyber Crime Reporting Cell (Simulated)"
+  },
+  "reference_no": {
+    "value": "SIM-NCCRP-2026-1001",
+    "confidence": 0.98,
+    "evidence_text": "Ack / Reference No: SIM-NCCRP-2026-1001"
+  },
+  "bank": {
+    "value": "Demo National Bank (Simulated)",
+    "confidence": 0.97,
+    "evidence_text": "Bank: Demo National Bank (Simulated)"
+  },
+  "placed_on": {
+    "value": "2026-11-20",
+    "confidence": 0.95,
+    "evidence_text": "Notice Date: 20 Nov 2026"
+  },
+  "disputed_utr": {
+    "value": "SIMUTRS1DISP001",
+    "confidence": 0.99,
+    "evidence_text": "Disputed Transaction UTR: SIMUTRS1DISP001"
+  },
+  "disputed_amount_printed": {
+    "value": "₹450",
+    "confidence": 0.97,
+    "evidence_text": "Disputed Amount: ₹450"
+  },
+  "disputed_amount_paise": {
+    "value": 45000,
+    "confidence": 0.97,
+    "evidence_text": "Disputed Amount: ₹450"
+  },
+  "held_amount_printed": {
+    "value": "₹1,20,000",
+    "confidence": 0.95,
+    "evidence_text": "Total Balance Frozen / On Hold: ₹1,20,000"
+  },
+  "held_amount_paise": {
+    "value": 12000000,
+    "confidence": 0.95,
+    "evidence_text": "Total Balance Frozen / On Hold: ₹1,20,000"
+  }
+}

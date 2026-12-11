@@ -1,0 +1,52 @@
+{
+  "notice_type": {
+    "value": "LIEN",
+    "confidence": 0.96,
+    "evidence_text": "Lien Marking Advice under Cyber Crime Reporting Cell reference"
+  },
+  "authority": {
+    "value": "Cyber Crime Reporting Cell (Simulated)",
+    "confidence": 0.93,
+    "evidence_text": "Authority: Cyber Crime Reporting Cell (Simulated)"
+  },
+  "reference_no": {
+    "value": "SIM-NCCRP-2026-3003",
+    "confidence": 0.98,
+    "evidence_text": "Reference No: SIM-NCCRP-2026-3003"
+  },
+  "bank": {
+    "value": "Sample Cooperative Bank (Simulated)",
+    "confidence": 0.96,
+    "evidence_text": "Bank: Sample Cooperative Bank (Simulated)"
+  },
+  "placed_on": {
+    "value": "2026-11-20",
+    "confidence": 0.95,
+    "evidence_text": "Placed On: 2026-11-20"
+  },
+  "disputed_utr": {
+    "value": "SIMUTRS3DISP001",
+    "confidence": 0.99,
+    "evidence_text": "Disputed UTR: SIMUTRS3DISP001"
+  },
+  "disputed_amount_printed": {
+    "value": "₹15,000",
+    "confidence": 0.97,
+    "evidence_text": "Disputed Amount: ₹15,000"
+  },
+  "disputed_amount_paise": {
+    "value": 1500000,
+    "confidence": 0.97,
+    "evidence_text": "Disputed Amount: ₹15,000"
+  },
+  "held_amount_printed": {
+    "value": "₹15,000",
+    "confidence": 0.97,
+    "evidence_text": "Lien Amount Marked: ₹15,000"
+  },
+  "held_amount_paise": {
+    "value": 1500000,
+    "confidence": 0.97,
+    "evidence_text": "Lien Amount Marked: ₹15,000"
+  }
+}

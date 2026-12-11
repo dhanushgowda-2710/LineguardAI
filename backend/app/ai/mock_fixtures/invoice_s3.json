@@ -1,0 +1,37 @@
+{
+  "doc_kind": {
+    "value": "INVOICE",
+    "confidence": 0.97,
+    "evidence_text": "INVOICE — Kiran Electronics (fictional)"
+  },
+  "invoice_no": {
+    "value": "SIM-KE-301",
+    "confidence": 0.98,
+    "evidence_text": "Invoice No: SIM-KE-301"
+  },
+  "date": {
+    "value": "2026-11-05",
+    "confidence": 0.96,
+    "evidence_text": "Invoice Date: 05-11-2026"
+  },
+  "customer_name": {
+    "value": "Vikram Trading Co (fictional)",
+    "confidence": 0.95,
+    "evidence_text": "Customer: Vikram Trading Co (fictional)"
+  },
+  "utr": {
+    "value": null,
+    "confidence": 0.0,
+    "evidence_text": null
+  },
+  "amount_printed": {
+    "value": "₹15,000",
+    "confidence": 0.98,
+    "evidence_text": "Grand Total: ₹15,000"
+  },
+  "amount_paise": {
+    "value": 1500000,
+    "confidence": 0.98,
+    "evidence_text": "Grand Total: ₹15,000"
+  }
+}

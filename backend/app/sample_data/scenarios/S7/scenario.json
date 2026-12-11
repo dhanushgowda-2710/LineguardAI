@@ -1,0 +1,34 @@
+{
+  "id": "S7",
+  "title": "Deccan Craft Studio (fictional) — Simulated Upstream Trail With Gap",
+  "story": "Deccan Craft Studio (fictional) received ₹25,000 under a distinct merchant UTR, while the simulated upstream trail from victim to account A to account B has a missing hop before the merchant.",
+  "simulated": true,
+  "account_label": "Deccan Craft Studio (fictional) — Sample Cooperative Bank (Simulated)",
+  "source_trust": "BANK_FEED_SIMULATED",
+  "disputed_utr": "SIMUTRS7VICTIM01",
+  "notice": {
+    "type": "LIEN",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-7007",
+    "disputed_amount": 2500000,
+    "held_amount": 2500000,
+    "placed_on": "2026-11-20",
+    "bank": "Sample Cooperative Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-7007",
+        "disputed_amount": 2500000,
+        "utr": "SIMUTRS7VICTIM01"
+      }
+    ]
+  },
+  "supporting_docs": [],
+  "expected": {
+    "upstream_gap": true,
+    "gap_label": "no record available",
+    "hold_flag": "HOLD_MATCHES_DISPUTED",
+    "disputed_total_paise": 2500000,
+    "held_amount_paise": 2500000,
+    "incomplete": false
+  }
+}

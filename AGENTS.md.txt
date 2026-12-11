@@ -1,0 +1,28 @@
+# LienGuard v2 - agent rules (keep this file short)
+Project: LienGuard v2, a 24-hour hackathon prototype. Full spec: docs/SPEC.md (read it before any
+task).
+What it is: a case-evidence organiser and hold-size checker for people whose bank account was
+frozen or lien-marked after a cyber-fraud complaint. It prepares a review report for a human. It
+never decides innocence, never scores people, never releases money.
+HARD RULES
+1. No innocence score, no risk score, no good/bad colouring of people. Descriptive numbers only.
+2. Every fact or claim has exactly one status: VERIFIED | CLAIMED | CONFLICTING, plus a one-line
+ "what exactly this verifies".
+3. Only bank-sourced data (source_trust = BANK_FEED_SIMULATED or BANK_SIGNED_PDF_VALID) can
+ produce VERIFIED. User uploads are CLAIMED.
+4. All demo data is synthetic and labelled SIMULATED in the UI and in every PDF.
+5. Never claim live access to banks, police, CFCFRMS, GST or Account Aggregator.
+6. Legal statements come only from backend/app/engine/rules_config.json (each with source and a
+ verified flag). The UI shows UNVERIFIED while verified=false. Use request wording ("we request
+ a review"), never demand wording. Never say a hold is unlawful.
+7. Matching, totals, dates and all checks are deterministic Python with no LLM. The LLM only reads
+ documents into JSON, and a human confirms every extracted field.
+8. Money is stored as integer paise, never float. Display with the rupee sign and Indian grouping
+ (1,20,000).
+STACK: backend Python 3.11, FastAPI, Pydantic v2, SQLite, pandas, rapidfuzz, ReportLab, pytest.
+Frontend React, Vite, TypeScript, Tailwind, React Flow, Recharts.
+ENV: GEMINI_API_KEY, GEMINI_MODEL (never hardcode a model name), LIENGUARD_AI_MODE=mock|live
+(default mock).
+WORKING STYLE: small commits; extend tests with every engine change; run pytest before saying
+done; list any new dependency in the plan first; do not touch files unrelated to the task; show
+command output as proof.

@@ -1,0 +1,88 @@
+# LienGuard v2 - Specification (hackathon prototype)
+## 1. Purpose
+Help an account holder (merchant) and a human reviewer (bank grievance officer or investigating
+officer) examine ONE disputed payment: assemble the records, check what matches, compare the size
+of the hold with the disputed amount, and produce a tamper-evident review report plus draft
+letters. It does not decide innocence or guilt and does not release money.
+## 2. Users
+- Account holder: creates a case, enters or confirms notice facts, uploads a statement CSV and
+ optional bills, reviews results, downloads PDFs.
+- Reviewer (read-only): opens the case report.
+LienGuard v2 · Build pack for Antigravity · Team Silicon Syndicate · Not legal advice Page 9
+## 3. Case inputs
+- notice: type (LIEN | DEBIT_FREEZE | UNKNOWN), authority, reference_no, disputed_amount,
+ held_amount (optional), placed_on (date), bank, complaints[] each {complaint_ref,
+ disputed_amount, utr}.
+- statement: rows {date, time (optional), description, ref (UTR), debit, credit, balance,
+ counterparty}. Each statement has source_trust: BANK_FEED_SIMULATED | BANK_SIGNED_PDF_VALID |
+ USER_UPLOAD.
+- disputed transaction: identified by UTR.
+- supporting_docs[]: kind (INVOICE | POS | DELIVERY | OTHER); extracted fields (invoice_no, date,
+ amount, customer_name, utr optional); file sha256.
+- upstream_records[] (SIMULATED only): transfers between other accounts, used only for the
+ fund-flow demo.
+## 4. Engine (deterministic, no LLM)
+4.1 Reconciliation -> LedgerItem {id, subject, status, verified_what, basis, sources}
+- R1 Credit exists: the disputed UTR appears exactly once in the statement with credit > 0.
+ VERIFIED if statement.source_trust is BANK_FEED_SIMULATED or BANK_SIGNED_PDF_VALID, else CLAIMED
+ ("Statement supplied by the account holder; not independently confirmed"). Not found ->
+ CONFLICTING.
+- R2 Notice vs statement: notice disputed amount equals the credit amount -> consistent (inherits
+ R1 status); else CONFLICTING and show both. If several complaints share one credit, compare the
+ sum.
+- R3 Bill vs payment: amount equal AND bill date on or before credit date AND (payer-name
+ similarity >= 80 via rapidfuzz token_set_ratio, OR bill utr equals credit utr). All pass ->
+ CLAIMED, "consistent with the bank record; authenticity and delivery not verified". Any fail ->
+ CONFLICTING, listing each failing field.
+- R4 Duplicates: same UTR twice in statement; same invoice_no on two credits; same file hash twice
+ -> CONFLICTING.
+- R5 Missing records (separate list, informational, not suspicious): no statement, no bill, no
+ delivery proof, gaps in upstream chain.
+4.2 Hold check: held amount vs sum of disputed amounts. Flags: HOLD_EXCEEDS_DISPUTED,
+HOLD_MATCHES_DISPUTED, HOLD_LESS_THAN_DISPUTED, HOLD_UNKNOWN. Include the exact difference and a
+list of questions a reviewer may ask. Never state that a hold is unlawful.
+4.3 Coverage check: from the disputed credit onward: lowest balance, current balance,
+covers_disputed (lowest >= disputed total). Always add: "This does not identify which rupees were
+involved."
+4.4 Observations (descriptive, no score, no colours): credits_90d_total, disputed_share_pct,
+distinct_payers_90d, statement_days_covered, median_credit, debits_within_24h_after_credit. Each
+with a one-line plain meaning.
+4.5 Deadline notes from rules_config.json (calendar days): bank_forward_days 7, officer_reply_days
+15, release_review_days 90 (only if disputed total < release_threshold_inr 50000). If disputed
+total >= 50000: "No automatic timeline found in the sources read." Every note carries the verified
+flag and an UNVERIFIED tag while false.
+4.6 Audit log: append-only, SHA-256 hash chain (hash = sha256(prev_hash + canonical event JSON)).
+Events: CASE_CREATED, FILE_ADDED, EXTRACTION_RUN, FIELD_EDITED, CHECKS_RUN, REPORT_GENERATED. A
+verify endpoint recomputes the chain.
+## 5. AI usage (optional, human-confirmed)
+Notice reader and bill reader: image/PDF/text -> JSON via Gemini structured output. Each field =
+{value, confidence, evidence_text}. The user must confirm or edit every field. Mock mode returns
+fixtures so the demo never depends on network or quota. No AI in matching, totals, hold check,
+coverage, observations, deadlines or report text.
+## 6. Outputs
+- Review report PDF: case summary; notice facts; amount reconciliation (rows kept separate);
+ evidence ledger; hold check; coverage; observations; deadline notes with UNVERIFIED tag; missing
+ records; questions for the reviewer; integrity (hash of analysis JSON + audit head hash);
+ SIMULATED banner; limits box.
+- Two draft letters: (a) request to the bank nodal officer for hold details; (b) request for
+ review of the hold, asking that it be limited to the disputed amount if the order allows. Facts
+ listed include unfavourable and unverified items. Marked DRAFT and "not legal advice".
+- Fund-flow view (React Flow): nodes = parties from the statement (+ simulated upstream); edges =
+ recorded transfers; missing links = dashed "no record available".
+- Balance timeline (Recharts): running balance, markers at disputed credit and hold date, dashed
+ line at the disputed total.
+## 7. Scenarios (synthetic, all labelled SIMULATED)
+S1 genuine tea shop (full freeze 1,20,000; disputed 450; matching bill). S2 worked example
+(balance 23,500; disputed 2,000; hold already 2,000). S3 fake bill (date after payment, different
+LienGuard v2 · Build pack for Antigravity · Team Silicon Syndicate · Not legal advice Page 10
+customer name). S4 large dispute 75,000. S5 three complaints, one overlapping UTR. S6 no
+statement. S7 simulated trail with one gap. S8 genuine sale, no bill.
+## 8. Non-goals
+No innocence or risk scoring; no automatic unfreeze or release; no live bank/CFCFRMS/GST/AA
+integration; no legal advice; no tracing of physical rupees.
+## 9. API (JSON)
+POST /cases; GET /cases/{id}; PUT /cases/{id}/notice; POST /cases/{id}/statement (CSV); POST
+/cases/{id}/docs; POST /extract/notice; POST /extract/invoice (proposals only, nothing saved);
+POST /cases/{id}/analyze; GET /cases/{id}/analysis; GET /cases/{id}/graph; GET
+/cases/{id}/report.pdf; GET /cases/{id}/letters/{kind}.pdf; GET /cases/{id}/audit; GET
+/cases/{id}/audit/verify; DELETE /cases/{id}; GET /demo/scenarios; POST /demo/load/{scenario_id}.

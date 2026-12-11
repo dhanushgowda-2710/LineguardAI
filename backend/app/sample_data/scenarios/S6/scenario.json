@@ -1,0 +1,37 @@
+{
+  "id": "S6",
+  "title": "Lakshmi Provision Store (fictional) — No Statement Provided",
+  "story": "Lakshmi Provision Store (fictional) has a ₹50,000 debit freeze notice for a ₹5,000 disputed UTR, but no bank statement has been provided yet. Analysis must report as incomplete and verify nothing.",
+  "simulated": true,
+  "account_label": "Lakshmi Provision Store (fictional) — Demo National Bank (Simulated)",
+  "source_trust": null,
+  "disputed_utr": "SIMUTRS6MISSING1",
+  "notice": {
+    "type": "DEBIT_FREEZE",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-6006",
+    "disputed_amount": 500000,
+    "held_amount": 5000000,
+    "placed_on": "2026-11-20",
+    "bank": "Demo National Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-6006",
+        "disputed_amount": 500000,
+        "utr": "SIMUTRS6MISSING1"
+      }
+    ]
+  },
+  "supporting_docs": [],
+  "expected": {
+    "incomplete": true,
+    "verified_count": 0,
+    "missing_record_types": [
+      "statement",
+      "supporting_doc"
+    ],
+    "hold_flag": "HOLD_EXCEEDS_DISPUTED",
+    "disputed_total_paise": 500000,
+    "held_amount_paise": 5000000
+  }
+}

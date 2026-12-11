@@ -1,0 +1,49 @@
+{
+  "id": "S4",
+  "title": "Patel Hardware Store (fictional) — Large Dispute ₹75,000",
+  "story": "Patel Hardware Store (fictional) received a ₹75,000 NEFT payment that is disputed under a ₹1,50,000 debit freeze. Because the dispute is at least ₹50,000, no automatic 90-day release timeline is suggested.",
+  "simulated": true,
+  "account_label": "Patel Hardware Store (fictional) — Demo National Bank (Simulated)",
+  "source_trust": "BANK_FEED_SIMULATED",
+  "disputed_utr": "SIMUTRS4DISP001",
+  "notice": {
+    "type": "DEBIT_FREEZE",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-4004",
+    "disputed_amount": 7500000,
+    "held_amount": 15000000,
+    "placed_on": "2026-11-20",
+    "bank": "Demo National Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-4004",
+        "disputed_amount": 7500000,
+        "utr": "SIMUTRS4DISP001"
+      }
+    ]
+  },
+  "supporting_docs": [
+    {
+      "id": "doc-s4-inv-1",
+      "kind": "INVOICE",
+      "filename": "patel_hardware_inv_402.pdf",
+      "invoice_no": "SIM-PHS-402",
+      "date": "2026-11-08",
+      "amount": 7500000,
+      "customer_name": "Arjun Verma (fictional)",
+      "utr": "SIMUTRS4DISP001",
+      "file_sha256": "1eb2c6cec0a5cd177d4a57aaf5c2be5064192a52c0cd51c35f6251760e739c30",
+      "source_trust": "USER_UPLOAD"
+    }
+  ],
+  "expected": {
+    "credit_status": "VERIFIED",
+    "bill_status": "CLAIMED",
+    "hold_flag": "HOLD_EXCEEDS_DISPUTED",
+    "disputed_total_paise": 7500000,
+    "held_amount_paise": 15000000,
+    "release_timeline_expected": false,
+    "deadline_note": "No automatic timeline found in the sources read.",
+    "incomplete": false
+  }
+}

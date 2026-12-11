@@ -1,0 +1,50 @@
+[
+  {
+    "id": "lien_default",
+    "text": "Published summaries of the MHA SOP dated 2 Jan 2026 and some High Court rulings say a lien should generally be limited to the disputed amount; exceptions exist.",
+    "parameters": {
+      "bank_forward_days": 7,
+      "officer_reply_days": 15,
+      "release_review_days": 90,
+      "release_threshold_inr": 50000
+    },
+    "source_title": "LiveLaw article on the MHA SOP (2026) and High Court reports",
+    "source_url": null,
+    "verified": false,
+    "note": "UNVERIFIED: verify directly against the official MHA SOP text before relying on these timelines or summaries."
+  },
+  {
+    "id": "bank_forward_days",
+    "text": "Published summaries mention 7 calendar days for the bank to forward a grievance or review request to the investigating officer.",
+    "parameters": {
+      "bank_forward_days": 7
+    },
+    "source_title": "LiveLaw article on the MHA SOP (2026) and High Court reports",
+    "source_url": null,
+    "verified": false,
+    "note": "UNVERIFIED: calendar days; confirm against the official SOP."
+  },
+  {
+    "id": "officer_reply_days",
+    "text": "Published summaries mention 15 calendar days for the investigating officer to reply.",
+    "parameters": {
+      "officer_reply_days": 15
+    },
+    "source_title": "LiveLaw article on the MHA SOP (2026) and High Court reports",
+    "source_url": null,
+    "verified": false,
+    "note": "UNVERIFIED: calendar days; confirm against the official SOP."
+  },
+  {
+    "id": "release_review_days",
+    "text": "Published summaries mention a 90 calendar day review timeline only when the total disputed amount is below ₹50,000.",
+    "parameters": {
+      "release_review_days": 90,
+      "release_threshold_inr": 50000
+    },
+    "source_title": "LiveLaw article on the MHA SOP (2026) and High Court reports",
+    "source_url": null,
+    "verified": false,
+    "note": "UNVERIFIED: calendar days; no automatic release; confirm against the official SOP."
+  }
+]

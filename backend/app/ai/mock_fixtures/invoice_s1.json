@@ -1,0 +1,37 @@
+{
+  "doc_kind": {
+    "value": "INVOICE",
+    "confidence": 0.98,
+    "evidence_text": "TAX INVOICE / CASH BILL — Ravi's Chai Corner (fictional)"
+  },
+  "invoice_no": {
+    "value": "SIM-RCC-104",
+    "confidence": 0.99,
+    "evidence_text": "Bill No: SIM-RCC-104"
+  },
+  "date": {
+    "value": "2026-11-06",
+    "confidence": 0.97,
+    "evidence_text": "Date: 06-11-2026"
+  },
+  "customer_name": {
+    "value": "Ananya Sharma (fictional)",
+    "confidence": 0.94,
+    "evidence_text": "Billed To: Ananya Sharma (fictional)"
+  },
+  "utr": {
+    "value": "SIMUTRS1DISP001",
+    "confidence": 0.96,
+    "evidence_text": "UPI Ref / UTR: SIMUTRS1DISP001"
+  },
+  "amount_printed": {
+    "value": "₹450",
+    "confidence": 0.99,
+    "evidence_text": "Total Paid: ₹450"
+  },
+  "amount_paise": {
+    "value": 45000,
+    "confidence": 0.99,
+    "evidence_text": "Total Paid: ₹450"
+  }
+}

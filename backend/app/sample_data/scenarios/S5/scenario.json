@@ -1,0 +1,71 @@
+{
+  "id": "S5",
+  "title": "Suresh Mobile Point (fictional) — Three Complaints, Overlapping UTR",
+  "story": "Suresh Mobile Point (fictional) faces three cyber-fraud complaints totalling ₹3,500 under an ₹8,000 hold. Two complaints reference the same ₹2,000 UTR, so amounts are kept separate and the overlap is flagged for a human.",
+  "simulated": true,
+  "account_label": "Suresh Mobile Point (fictional) — Demo National Bank (Simulated)",
+  "source_trust": "BANK_FEED_SIMULATED",
+  "disputed_utr": "SIMUTRS5DISP001",
+  "notice": {
+    "type": "LIEN",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-5005",
+    "disputed_amount": 350000,
+    "held_amount": 800000,
+    "placed_on": "2026-11-20",
+    "bank": "Demo National Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-501",
+        "disputed_amount": 120000,
+        "utr": "SIMUTRS5DISP001"
+      },
+      {
+        "complaint_ref": "SIM-COMP-502",
+        "disputed_amount": 80000,
+        "utr": "SIMUTRS5DISP001"
+      },
+      {
+        "complaint_ref": "SIM-COMP-503",
+        "disputed_amount": 150000,
+        "utr": "SIMUTRS5DISP002"
+      }
+    ]
+  },
+  "supporting_docs": [
+    {
+      "id": "doc-s5-inv-1",
+      "kind": "INVOICE",
+      "filename": "suresh_mobile_501.pdf",
+      "invoice_no": "SIM-SMP-501",
+      "date": "2026-10-31",
+      "amount": 200000,
+      "customer_name": "Karthik Reddy (fictional)",
+      "utr": "SIMUTRS5DISP001",
+      "file_sha256": "5b952bc72f94abef7f43cba3fe9571b757b82c613c164dad65f8c0db878f7735",
+      "source_trust": "USER_UPLOAD"
+    },
+    {
+      "id": "doc-s5-inv-2",
+      "kind": "INVOICE",
+      "filename": "suresh_mobile_502.pdf",
+      "invoice_no": "SIM-SMP-502",
+      "date": "2026-11-10",
+      "amount": 150000,
+      "customer_name": "Pooja Kapoor (fictional)",
+      "utr": "SIMUTRS5DISP002",
+      "file_sha256": "4129c3715152cff27026ac84871984e66d8624fd09bd7f1e87eaee8e099b9364",
+      "source_trust": "USER_UPLOAD"
+    }
+  ],
+  "expected": {
+    "credit_status": "VERIFIED",
+    "hold_flag": "HOLD_EXCEEDS_DISPUTED",
+    "disputed_total_paise": 350000,
+    "held_amount_paise": 800000,
+    "overlapping_utrs": [
+      "SIMUTRS5DISP001"
+    ],
+    "incomplete": false
+  }
+}

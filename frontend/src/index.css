@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme {
+  --color-trust-navy: #0f2942;
+  --color-trust-navy-hover: #163a5f;
+  --color-brand-blue: #2563eb;
+  --color-brand-blue-hover: #1d4ed8;
+}
+
+@layer base {
+  html {
+    font-size: 16px;
+  }
+
+  body {
+    background-color: #f4f6f9;
+    color: #0f172a;
+    font-size: 1rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.lg-card {
+  border-radius: 1rem;
+  border: 1.5px solid #cbd5e1;
+  background-color: #ffffff;
+  box-shadow: 0 2px 6px rgba(15, 41, 66, 0.05);
+}
+
+.lg-section-head {
+  background-color: #eef2f6;
+  border-bottom: 1.5px solid #cbd5e1;
+}
+
+.lg-input {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 0.625rem;
+  border: 1.5px solid #94a3b8;
+  background-color: #ffffff;
+  padding: 0.6875rem 0.875rem;
+  font-size: 1rem;
+  font-weight: 500;
+  color: #020617;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.lg-input::placeholder {
+  color: #64748b;
+  font-weight: 400;
+}
+
+.lg-input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+  outline: none;
+}
+
+.lg-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 48px;
+  cursor: pointer;
+  border-radius: 0.75rem;
+  background-color: #2563eb;
+  padding: 0.75rem 1.375rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 100ms ease;
+}
+
+.lg-btn-primary:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  box-shadow: 0 4px 12px rgba(29, 78, 216, 0.34);
+}
+
+.lg-btn-primary:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.lg-btn-primary:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.lg-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  cursor: pointer;
+  border-radius: 0.75rem;
+  border: 1.5px solid #94a3b8;
+  background-color: #ffffff;
+  padding: 0.625rem 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #0f2942;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.lg-btn-secondary:hover:not(:disabled) {
+  background-color: #eef2f6;
+  border-color: #64748b;
+}
+
+.lg-btn-secondary:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

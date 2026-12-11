@@ -1,0 +1,50 @@
+{
+  "id": "S1",
+  "title": "Ravi's Chai Corner (fictional) — Full Freeze vs ₹450 Dispute",
+  "story": "Ravi's Chai Corner (fictional) had a full debit freeze placed on ₹1,20,000 after a cyber-fraud complaint over a ₹450 UPI tea payment. A matching bill is supplied, and the simulated bank statement shows the ₹450 credit and a minimum post-credit balance of ₹92,000.",
+  "simulated": true,
+  "account_label": "Ravi's Chai Corner (fictional) — Demo National Bank (Simulated)",
+  "source_trust": "BANK_FEED_SIMULATED",
+  "disputed_utr": "SIMUTRS1DISP001",
+  "notice": {
+    "type": "DEBIT_FREEZE",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-1001",
+    "disputed_amount": 45000,
+    "held_amount": 12000000,
+    "placed_on": "2026-11-20",
+    "bank": "Demo National Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-1001",
+        "disputed_amount": 45000,
+        "utr": "SIMUTRS1DISP001"
+      }
+    ]
+  },
+  "supporting_docs": [
+    {
+      "id": "doc-s1-inv-1",
+      "kind": "INVOICE",
+      "filename": "ravi_chai_bill_104.pdf",
+      "invoice_no": "SIM-RCC-104",
+      "date": "2026-11-06",
+      "amount": 45000,
+      "customer_name": "Ananya Sharma (fictional)",
+      "utr": "SIMUTRS1DISP001",
+      "file_sha256": "1766ac2aa04d1d1881f007d89297db32aaf2879f15576bca3fa39a05388490a6",
+      "source_trust": "USER_UPLOAD"
+    }
+  ],
+  "expected": {
+    "credit_status": "VERIFIED",
+    "bill_status": "CLAIMED",
+    "hold_flag": "HOLD_EXCEEDS_DISPUTED",
+    "disputed_total_paise": 45000,
+    "held_amount_paise": 12000000,
+    "hold_difference_paise": 11955000,
+    "lowest_balance_paise": 9200000,
+    "covers_disputed": true,
+    "incomplete": false
+  }
+}

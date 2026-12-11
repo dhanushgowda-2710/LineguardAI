@@ -1,0 +1,50 @@
+{
+  "id": "S2",
+  "title": "Asha Kirana Mart (fictional) — Hold Already Matches ₹2,000 Dispute",
+  "story": "Asha Kirana Mart (fictional) holds a ₹23,500 balance with a ₹2,000 lien matching the ₹2,000 disputed payment. There is no hold-size excess to challenge.",
+  "simulated": true,
+  "account_label": "Asha Kirana Mart (fictional) — Demo National Bank (Simulated)",
+  "source_trust": "BANK_FEED_SIMULATED",
+  "disputed_utr": "SIMUTRS2DISP001",
+  "notice": {
+    "type": "LIEN",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-2002",
+    "disputed_amount": 200000,
+    "held_amount": 200000,
+    "placed_on": "2026-11-20",
+    "bank": "Demo National Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-2002",
+        "disputed_amount": 200000,
+        "utr": "SIMUTRS2DISP001"
+      }
+    ]
+  },
+  "supporting_docs": [
+    {
+      "id": "doc-s2-inv-1",
+      "kind": "INVOICE",
+      "filename": "asha_kirana_bill_209.pdf",
+      "invoice_no": "SIM-AKM-209",
+      "date": "2026-11-04",
+      "amount": 200000,
+      "customer_name": "Rohan Kulkarni (fictional)",
+      "utr": "SIMUTRS2DISP001",
+      "file_sha256": "4f3649ffd2c09e59205d4029ede0e5a00b12c546413d37ab845e6b8eb04de079",
+      "source_trust": "USER_UPLOAD"
+    }
+  ],
+  "expected": {
+    "credit_status": "VERIFIED",
+    "bill_status": "CLAIMED",
+    "hold_flag": "HOLD_MATCHES_DISPUTED",
+    "disputed_total_paise": 200000,
+    "held_amount_paise": 200000,
+    "hold_difference_paise": 0,
+    "current_balance_paise": 2350000,
+    "covers_disputed": true,
+    "incomplete": false
+  }
+}

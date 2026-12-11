@@ -1,0 +1,51 @@
+{
+  "id": "S3",
+  "title": "Kiran Electronics (fictional) — Conflicting Bill Date and Customer Name",
+  "story": "Kiran Electronics (fictional) uploaded a bill for ₹15,000 matching the disputed amount, but the bill is dated after the bank credit and names a different customer.",
+  "simulated": true,
+  "account_label": "Kiran Electronics (fictional) — Sample Cooperative Bank (Simulated)",
+  "source_trust": "BANK_FEED_SIMULATED",
+  "disputed_utr": "SIMUTRS3DISP001",
+  "notice": {
+    "type": "LIEN",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-3003",
+    "disputed_amount": 1500000,
+    "held_amount": 1500000,
+    "placed_on": "2026-11-20",
+    "bank": "Sample Cooperative Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-3003",
+        "disputed_amount": 1500000,
+        "utr": "SIMUTRS3DISP001"
+      }
+    ]
+  },
+  "supporting_docs": [
+    {
+      "id": "doc-s3-inv-1",
+      "kind": "INVOICE",
+      "filename": "kiran_bill_mismatch.pdf",
+      "invoice_no": "SIM-KE-301",
+      "date": "2026-11-05",
+      "amount": 1500000,
+      "customer_name": "Vikram Trading Co (fictional)",
+      "utr": null,
+      "file_sha256": "f230e2f368f998bcf5469372688e7df93440f24a9d3adaa273850a63ccf37edb",
+      "source_trust": "USER_UPLOAD"
+    }
+  ],
+  "expected": {
+    "credit_status": "VERIFIED",
+    "bill_status": "CONFLICTING",
+    "failing_fields": [
+      "date",
+      "customer_name"
+    ],
+    "hold_flag": "HOLD_MATCHES_DISPUTED",
+    "disputed_total_paise": 1500000,
+    "held_amount_paise": 1500000,
+    "incomplete": false
+  }
+}

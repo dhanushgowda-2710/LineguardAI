@@ -1,0 +1,34 @@
+{
+  "id": "S8",
+  "title": "Meenakshi Bakery (fictional) — Genuine Sale With No Bill Supplied",
+  "story": "Meenakshi Bakery (fictional) received a ₹320 UPI payment with no paper bill issued, and now has a ₹45,000 debit freeze. Missing sale records are noted neutrally without marking the merchant suspicious.",
+  "simulated": true,
+  "account_label": "Meenakshi Bakery (fictional) — Demo National Bank (Simulated)",
+  "source_trust": "BANK_FEED_SIMULATED",
+  "disputed_utr": "SIMUTRS8DISP001",
+  "notice": {
+    "type": "DEBIT_FREEZE",
+    "authority": "Cyber Crime Reporting Cell (Simulated)",
+    "reference_no": "SIM-NCCRP-2026-8008",
+    "disputed_amount": 32000,
+    "held_amount": 4500000,
+    "placed_on": "2026-11-20",
+    "bank": "Demo National Bank (Simulated)",
+    "complaints": [
+      {
+        "complaint_ref": "SIM-COMP-8008",
+        "disputed_amount": 32000,
+        "utr": "SIMUTRS8DISP001"
+      }
+    ]
+  },
+  "supporting_docs": [],
+  "expected": {
+    "credit_status": "VERIFIED",
+    "missing_record_note": "no sale record supplied",
+    "hold_flag": "HOLD_EXCEEDS_DISPUTED",
+    "disputed_total_paise": 32000,
+    "held_amount_paise": 4500000,
+    "incomplete": false
+  }
+}
